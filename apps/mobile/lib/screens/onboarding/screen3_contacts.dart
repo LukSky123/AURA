@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 import '../../domain.dart';
+import '../../services/hardware_button_service.dart';
+import '../../services/onboarding_storage.dart';
 import '../../theme/aura_theme.dart';
 
 class Screen3Contacts extends StatefulWidget {
@@ -19,6 +21,7 @@ class Screen3Contacts extends StatefulWidget {
 
 class _Screen3ContactsState extends State<Screen3Contacts> {
   late final List<TrustedContact> _contacts;
+  final _userNameController = TextEditingController();
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   bool _showProUpsell = false;
@@ -27,13 +30,52 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
   void initState() {
     super.initState();
     _contacts = List.from(widget.initialContacts);
+    _loadUserName();
+  }
+
+  Future<void> _loadUserName() async {
+    final name = await OnboardingStorage.getUserName();
+    if (name.isNotEmpty && name != 'User') {
+      _userNameController.text = name;
+    }
   }
 
   @override
   void dispose() {
+    _userNameController.dispose();
     _nameController.dispose();
     _phoneController.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickFromPhoneContacts() async {
+    final hardwareService = HardwareButtonService();
+    final picked = await hardwareService.pickNativeContact();
+    hardwareService.dispose();
+
+    if (picked != null && mounted) {
+      final name = picked['name']?.trim() ?? '';
+      final phone = picked['phone']?.trim() ?? '';
+      if (name.isNotEmpty && phone.isNotEmpty) {
+        if (_contacts.length >= 2) {
+          setState(() => _showProUpsell = true);
+          return;
+        }
+        setState(() {
+          _contacts.add(TrustedContact(
+            id: const Uuid().v4(),
+            name: name,
+            phone: phone,
+          ));
+          _showProUpsell = false;
+        });
+      } else if (name.isNotEmpty || phone.isNotEmpty) {
+        setState(() {
+          if (name.isNotEmpty) _nameController.text = name;
+          if (phone.isNotEmpty) _phoneController.text = phone;
+        });
+      }
+    }
   }
 
   void _addContact() {
@@ -63,6 +105,14 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
       _contacts.removeAt(index);
       _showProUpsell = false;
     });
+  }
+
+  void _handleContinue() {
+    final userName = _userNameController.text.trim();
+    if (userName.isNotEmpty) {
+      OnboardingStorage.saveUserName(userName);
+    }
+    widget.onNext(_contacts);
   }
 
   @override
@@ -127,6 +177,60 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                       ),
                     ),
                     const SizedBox(height: 20),
+
+                    // User Identity Profile Card
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AuraColors.surface,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: const [
+                              Icon(Icons.person_pin_rounded, color: AuraColors.cyan, size: 20),
+                              SizedBox(width: 8),
+                              Text(
+                                'Your Name / Identity',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          const Text(
+                            'Used in emergency SMS so your contacts immediately know who needs help.',
+                            style: TextStyle(
+                              color: AuraColors.onSurfaceVariant,
+                              fontSize: 11,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _userNameController,
+                            style: const TextStyle(color: Colors.white, fontSize: 13),
+                            decoration: InputDecoration(
+                              hintText: 'Enter your name (e.g. Alex, Kulu)',
+                              hintStyle: const TextStyle(color: Colors.white30, fontSize: 12),
+                              filled: true,
+                              fillColor: AuraColors.surfaceLow,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                borderSide: BorderSide.none,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
 
                     // Hard block notice
                     Container(
@@ -262,7 +366,48 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 12),
+                            SizedBox(
+                              width: double.infinity,
+                              height: 44,
+                              child: OutlinedButton.icon(
+                                onPressed: _pickFromPhoneContacts,
+                                icon: const Icon(Icons.contacts_rounded, size: 18, color: AuraColors.cyan),
+                                label: const Text(
+                                  'CHOOSE FROM PHONE CONTACTS',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: AuraColors.cyan,
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  side: BorderSide(color: AuraColors.cyan.withValues(alpha: 0.5)),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                  backgroundColor: AuraColors.cyan.withValues(alpha: 0.06),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                const Expanded(child: Divider(color: Colors.white12)),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                                  child: Text(
+                                    'OR TYPE MANUALLY',
+                                    style: TextStyle(
+                                      color: AuraColors.onSurfaceVariant.withValues(alpha: 0.7),
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                                const Expanded(child: Divider(color: Colors.white12)),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
                             TextField(
                               controller: _nameController,
                               style: const TextStyle(color: Colors.white, fontSize: 13),
@@ -361,7 +506,7 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
               width: double.infinity,
               height: 54,
               child: ElevatedButton(
-                onPressed: canProceed ? () => widget.onNext(_contacts) : null,
+                onPressed: canProceed ? _handleContinue : null,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: canProceed ? AuraColors.cyan : AuraColors.surfaceHigh,
                   foregroundColor: canProceed ? AuraColors.background : Colors.white24,

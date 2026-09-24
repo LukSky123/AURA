@@ -304,12 +304,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final lat = _currentPosition?.latitude ?? incident.latitude;
     final lng = _currentPosition?.longitude ?? incident.longitude;
     final locParam = (lat != null && lng != null) ? '?lat=$lat&lng=$lng' : '';
-    final mapLink =
-        (lat != null && lng != null) ? ' https://maps.google.com/?q=$lat,$lng' : '';
     final portalUrl =
         'https://aura-safety.app/incident/${incident.id}$locParam';
-    final smsMessage =
-        'EMERGENCY: ${incident.kind.name.toUpperCase()} detected! View live location: $portalUrl$mapLink';
+    final locStr = (lat != null && lng != null)
+        ? 'https://maps.google.com/?q=$lat,$lng'
+        : portalUrl;
+
+    final rawUserName = await OnboardingStorage.getUserName();
+    final userName = rawUserName.isNotEmpty ? rawUserName : 'AURA User';
 
     final dispatched = incident.copyWith(
       status: IncidentStatus.dispatched,
@@ -321,7 +323,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           : _contacts
               .map((c) => FallbackSmsTarget(
                     phone: c.phone,
-                    message: smsMessage,
+                    message:
+                        'Hi ${c.name.isNotEmpty ? c.name : "there"}, $userName is in trouble, here is their location: $locStr. Sent from AURA AI',
                   ))
               .toList(),
       latitude: lat,
@@ -333,7 +336,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ? dispatchResult.fallbackTargets
         : dispatched.fallbackTargets;
 
-    // If local SIM fallback is required, dispatch directly via Android SmsManager
+    // Dispatch direct carrier SMS via Android SmsManager
     if (dispatchResult.mode == SmsDispatchMode.fallbackToLocalSim &&
         effectiveTargets.isNotEmpty) {
       final success =
@@ -342,11 +345,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-                'Warning: Failed to dispatch carrier SMS. Please check SMS permission & airtime.'),
+                'Warning: Carrier SMS background send failed. Check SMS permission & airtime.'),
             backgroundColor: Colors.red,
           ),
         );
       }
+    }
+
+    // Launch native SMS app with draft prepared for immediate user viewing/sending
+    if (_contacts.isNotEmpty) {
+      final primary = _contacts.first;
+      final draftMsg =
+          'Hi ${primary.name.isNotEmpty ? primary.name : "there"}, $userName is in trouble, here is their location: $locStr. Sent from AURA AI';
+      await _hardwareService.openSmsDraft(phone: primary.phone, message: draftMsg);
     }
 
     // Subscribe to real-time incident status and contact acknowledgements
@@ -358,7 +369,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-                'Contact acknowledged your emergency alert ( acknowledged).'),
+                'Contact acknowledged your emergency alert (${update.acknowledgedCount} acknowledged).'),
             backgroundColor: Colors.green.shade800,
             duration: const Duration(seconds: 4),
           ),
@@ -378,8 +389,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         SnackBar(
           content: Text(
             dispatchResult.isQueuedOffline
-                ? 'Device is offline. Emergency alert queued locally and dispatched via carrier SIM.'
-                : 'Free monthly cloud SMS quota reached. Emergency alert dispatched via your device carrier SIM.',
+                ? 'Device is offline. Emergency alert queued locally and prepared in Messages.'
+                : 'Emergency alert dispatched to your contacts and prepared in Messages.',
           ),
           backgroundColor: Colors.orange,
         ),
@@ -492,75 +503,77 @@ class _DashboardScreenState extends State<DashboardScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'Upgrade AURA Safety',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Upgrade AURA Safety',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close, color: Colors.white),
-                  onPressed: () => Navigator.pop(ctx),
-                ),
+                  IconButton(
+                    icon: const Icon(Icons.close, color: Colors.white),
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
+                ],
+              ),
+              if (reason != null) ...[
+                const SizedBox(height: 8),
+                Text(reason,
+                    style: const TextStyle(color: AuraColors.crimson, fontSize: 13)),
               ],
-            ),
-            if (reason != null) ...[
-              const SizedBox(height: 8),
-              Text(reason,
-                  style: const TextStyle(color: AuraColors.crimson, fontSize: 13)),
+              const SizedBox(height: 16),
+              _PlanCard(
+                title: 'AURA Pro',
+                price: '₦4,000 / month (or ₦36,000 / yr)',
+                features: const [
+                  '5 enabled emergency contacts',
+                  'Unlimited Termii cloud SMS dispatch',
+                  'Smart safety routing with 30-day crime risk decay',
+                  '45-minute transit watch timer',
+                  'Priority background persistence',
+                ],
+                buttonText: 'Upgrade to Pro',
+                isRecommended: true,
+                onSelect: () async {
+                  await _entitlementService
+                      .purchaseSubscription(SubscriptionTier.pro);
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  setState(() {});
+                },
+              ),
+              const SizedBox(height: 12),
+              _PlanCard(
+                title: 'AURA Family',
+                price: '₦13,500 / month (or ₦120,000 / yr)',
+                features: const [
+                  'Covers up to 5 linked family accounts',
+                  'All AURA Pro features for everyone',
+                  'Circle sirens (push triggers across circle phones)',
+                  'Shared family transit timers',
+                ],
+                buttonText: 'Get Family Protection',
+                isRecommended: false,
+                onSelect: () async {
+                  await _entitlementService
+                      .purchaseSubscription(SubscriptionTier.family);
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  setState(() {});
+                },
+              ),
+              const SizedBox(height: 16),
             ],
-            const SizedBox(height: 16),
-            _PlanCard(
-              title: 'AURA Pro',
-              price: '₦4,000 / month (or ₦36,000 / yr)',
-              features: const [
-                '5 enabled emergency contacts',
-                'Unlimited Termii cloud SMS dispatch',
-                'Smart safety routing with 30-day crime risk decay',
-                '45-minute transit watch timer',
-                'Priority background persistence',
-              ],
-              buttonText: 'Upgrade to Pro',
-              isRecommended: true,
-              onSelect: () async {
-                await _entitlementService
-                    .purchaseSubscription(SubscriptionTier.pro);
-                if (ctx.mounted) Navigator.pop(ctx);
-                setState(() {});
-              },
-            ),
-            const SizedBox(height: 12),
-            _PlanCard(
-              title: 'AURA Family',
-              price: '₦13,500 / month (or ₦120,000 / yr)',
-              features: const [
-                'Covers up to 5 linked family accounts',
-                'All AURA Pro features for everyone',
-                'Circle sirens (push triggers across circle phones)',
-                'Shared family transit timers',
-              ],
-              buttonText: 'Get Family Protection',
-              isRecommended: false,
-              onSelect: () async {
-                await _entitlementService
-                    .purchaseSubscription(SubscriptionTier.family);
-                if (ctx.mounted) Navigator.pop(ctx);
-                setState(() {});
-              },
-            ),
-            const SizedBox(height: 16),
-          ],
+          ),
         ),
       ),
     );
@@ -568,25 +581,51 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Future<void> _toggleListening() async {
     if (!_listening) {
-      final started = await _detectionService.start();
-      if (started) {
-        await _hardwareService.startForegroundService();
-      }
-      if (mounted) {
-        setState(() => _listening = started);
-        if (!started) {
+      try {
+        final started = await _detectionService.start();
+        if (started) {
+          try {
+            await _hardwareService.startForegroundService();
+          } catch (e) {
+            if (kDebugMode) {
+              debugPrint('[AURA] Foreground service warning: $e');
+            }
+          }
+        }
+        if (mounted) {
+          setState(() => _listening = started);
+          if (!started) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                    'Microphone permission required for real-time acoustic protection.'),
+                backgroundColor: Colors.red,
+              ),
+            );
+          }
+        }
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('[AURA] Toggle listening error: $e');
+        }
+        if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                  'Microphone permission required for real-time acoustic protection.'),
+            SnackBar(
+              content: Text('Failed to start acoustic monitor: $e'),
               backgroundColor: Colors.red,
             ),
           );
         }
       }
     } else {
-      await _detectionService.stop();
-      await _hardwareService.stopForegroundService();
+      try {
+        await _detectionService.stop();
+        await _hardwareService.stopForegroundService();
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('[AURA] Stop listening error: $e');
+        }
+      }
       if (mounted) setState(() => _listening = false);
     }
   }

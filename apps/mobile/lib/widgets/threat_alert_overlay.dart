@@ -162,7 +162,7 @@ class ThreatAlertOverlay extends StatelessWidget {
                           color: AuraColors.crimson,
                         ),
                         Text(
-                          '',
+                          '$remainingSeconds',
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 32,
@@ -174,9 +174,9 @@ class ThreatAlertOverlay extends StatelessWidget {
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    'Sending SOS to trusted contacts in s...',
+                    'Sending SOS to trusted contacts in ${remainingSeconds}s...',
                     textAlign: TextAlign.center,
-                    style: TextStyle(
+                    style: const TextStyle(
                       color: AuraColors.onSurfaceVariant,
                       fontSize: 14,
                       fontWeight: FontWeight.w500,

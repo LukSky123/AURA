@@ -121,6 +121,40 @@ class HardwareButtonService {
     }
   }
 
+  /// Opens native Android contacts picker and returns name and phone number.
+  Future<Map<String, String>?> pickNativeContact() async {
+    try {
+      final res = await _nativeMethods.invokeMapMethod<String, dynamic>('pickContact');
+      if (res != null) {
+        return {
+          'name': res['name']?.toString() ?? '',
+          'phone': res['phone']?.toString() ?? '',
+        };
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[HardwareButtonService] pickNativeContact error: $e');
+      }
+    }
+    return null;
+  }
+
+  /// Opens native SMS messaging app with pre-filled recipient and distress message draft.
+  Future<bool> openSmsDraft({required String phone, required String message}) async {
+    try {
+      final bool? res = await _nativeMethods.invokeMethod<bool>('openSmsDraft', {
+        'phoneNumber': phone,
+        'message': message,
+      });
+      return res ?? false;
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[HardwareButtonService] openSmsDraft error: $e');
+      }
+      return false;
+    }
+  }
+
   void dispose() {
     _subscription?.cancel();
     _hardwareEventsController.close();

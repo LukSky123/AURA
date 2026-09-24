@@ -68,30 +68,36 @@ class ProfileTab extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.shield_rounded,
-                        color: currentTier == SubscriptionTier.free
-                            ? Colors.grey
-                            : AuraColors.cyan,
-                        size: 26,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        switch (currentTier) {
-                          SubscriptionTier.free => 'AURA Free Tier',
-                          SubscriptionTier.pro => 'AURA Pro Member',
-                          SubscriptionTier.family => 'AURA Family Circle',
-                        },
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.shield_rounded,
+                          color: currentTier == SubscriptionTier.free
+                              ? Colors.grey
+                              : AuraColors.cyan,
+                          size: 26,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            switch (currentTier) {
+                              SubscriptionTier.free => 'AURA Free Tier',
+                              SubscriptionTier.pro => 'AURA Pro Member',
+                              SubscriptionTier.family => 'AURA Family Circle',
+                            },
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   TextButton(
                     onPressed: onShowUpgradePaywall,
                     style: TextButton.styleFrom(

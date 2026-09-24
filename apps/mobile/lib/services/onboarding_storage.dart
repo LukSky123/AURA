@@ -5,6 +5,28 @@ import '../domain.dart';
 class OnboardingStorage {
   static const String keyCompleted = 'has_completed_onboarding';
   static const String keyContacts = 'saved_emergency_contacts';
+  static const String keyUserName = 'user_profile_name';
+  static const String keyDistressTemplate = 'custom_distress_template';
+
+  static Future<String> getUserName() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(keyUserName) ?? 'User';
+  }
+
+  static Future<void> saveUserName(String name) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(keyUserName, name.trim());
+  }
+
+  static Future<String?> getCustomDistressTemplate() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(keyDistressTemplate);
+  }
+
+  static Future<void> saveCustomDistressTemplate(String template) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(keyDistressTemplate, template.trim());
+  }
 
   static Future<bool> hasCompletedOnboarding() async {
     final prefs = await SharedPreferences.getInstance();

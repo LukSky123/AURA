@@ -1,10 +1,12 @@
 package com.aura.safety
 
+import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
+import android.provider.ContactsContract
 import android.provider.Settings
 import android.telephony.SmsManager
 import androidx.core.content.ContextCompat
@@ -16,14 +18,30 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var detectionEventSink: EventChannel.EventSink? = null
     private var hardwareEventSink: EventChannel.EventSink? = null
+    private var pendingContactResult: MethodChannel.Result? = null
+    private val REQUEST_CODE_PICK_CONTACT = 1001
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
-        // Native controls channel (SMS, Accessibility, Battery Optimizations, Background Service)
+        // Native controls channel (SMS, Contacts, Accessibility, Battery Optimizations, Background Service)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.aura.safety/native_controls")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "pickContact" -> {
+                        if (pendingContactResult != null) {
+                            result.error("ALREADY_PICKING", "Contact picker is already active", null)
+                            return@setMethodCallHandler
+                        }
+                        pendingContactResult = result
+                        try {
+                            val intent = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+                            startActivityForResult(intent, REQUEST_CODE_PICK_CONTACT)
+                        } catch (e: Exception) {
+                            pendingContactResult = null
+                            result.error("PICK_FAILED", e.message, null)
+                        }
+                    }
                     "sendDirectSms" -> {
                         val phone = call.argument<String>("phoneNumber")
                         val message = call.argument<String>("message")
@@ -47,6 +65,34 @@ class MainActivity : FlutterActivity() {
                             result.success(true)
                         } catch (e: Exception) {
                             result.error("SMS_FAILED", e.message, null)
+                        }
+                    }
+                    "openSmsDraft" -> {
+                        val phone = call.argument<String>("phoneNumber") ?: ""
+                        val message = call.argument<String>("message") ?: ""
+                        try {
+                            val uri = if (phone.isNotEmpty()) {
+                                Uri.parse("smsto:$phone")
+                            } else {
+                                Uri.parse("smsto:")
+                            }
+                            val intent = Intent(Intent.ACTION_SENDTO, uri).apply {
+                                putExtra("sms_body", message)
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                            }
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            try {
+                                val fallbackIntent = Intent(Intent.ACTION_VIEW).apply {
+                                    data = Uri.parse("sms:$phone?body=${Uri.encode(message)}")
+                                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                                }
+                                startActivity(fallbackIntent)
+                                result.success(true)
+                            } catch (e2: Exception) {
+                                result.error("OPEN_SMS_FAILED", e2.message, null)
+                            }
                         }
                     }
                     "isAccessibilityEnabled" -> {
@@ -138,6 +184,37 @@ class MainActivity : FlutterActivity() {
             runOnUiThread {
                 detectionEventSink?.success(mapOf("kind" to prediction.kind, "confidence" to prediction.confidence))
             }
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_CODE_PICK_CONTACT) {
+            val result = pendingContactResult ?: return
+            pendingContactResult = null
+            if (resultCode == Activity.RESULT_OK && data?.data != null) {
+                val contactUri: Uri = data.data!!
+                val projection = arrayOf(
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER
+                )
+                try {
+                    contentResolver.query(contactUri, projection, null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                            val numberIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                            val name = if (nameIndex >= 0) cursor.getString(nameIndex) ?: "" else ""
+                            val number = if (numberIndex >= 0) cursor.getString(numberIndex) ?: "" else ""
+                            result.success(mapOf("name" to name, "phone" to number))
+                            return
+                        }
+                    }
+                } catch (e: Exception) {
+                    result.error("QUERY_FAILED", e.message, null)
+                    return
+                }
+            }
+            result.success(null)
         }
     }
 }

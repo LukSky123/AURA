@@ -102,16 +102,18 @@ void main() {
       final continueBtn = tester.widget<ElevatedButton>(find.widgetWithText(ElevatedButton, 'CONTINUE'));
       expect(continueBtn.onPressed, isNull);
 
-      // Fill in contact info
+      // Fill in user identity and contact info
       final textFields = find.byType(TextField);
-      expect(textFields, findsNWidgets(2));
+      expect(textFields, findsNWidgets(3));
 
-      await tester.enterText(textFields.at(0), 'Dr. Danladi');
-      await tester.enterText(textFields.at(1), '+2348033334444');
+      await tester.enterText(textFields.at(0), 'Alex');
+      await tester.enterText(textFields.at(1), 'Dr. Danladi');
+      await tester.enterText(textFields.at(2), '+2348033334444');
       await tester.pump();
 
       // Tap Add Contact
       final addBtn = find.text('ADD TO EMERGENCY CIRCLE');
+      await tester.ensureVisible(addBtn);
       await tester.tap(addBtn);
       await tester.pumpAndSettle();
 
@@ -124,7 +126,9 @@ void main() {
       expect(enabledBtn.onPressed, isNotNull);
 
       // Tap Continue
-      await tester.tap(find.widgetWithText(ElevatedButton, 'CONTINUE'));
+      final continueButton = find.widgetWithText(ElevatedButton, 'CONTINUE');
+      await tester.ensureVisible(continueButton);
+      await tester.tap(continueButton);
       await tester.pumpAndSettle();
 
       expect(submittedContacts, isNotNull);

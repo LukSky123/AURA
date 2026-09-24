@@ -120,13 +120,16 @@ class _Screen5DrillState extends State<Screen5Drill>
                 children: const [
                   Icon(Icons.shield_outlined, color: Colors.amber, size: 16),
                   SizedBox(width: 6),
-                  Text(
-                    'DRILL MODE — REAL SMS STRICTLY BYPASSED',
-                    style: TextStyle(
-                      color: Colors.amber,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.8,
+                  Flexible(
+                    child: Text(
+                      'DRILL MODE — REAL SMS STRICTLY BYPASSED',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.amber,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.8,
+                      ),
                     ),
                   ),
                 ],
