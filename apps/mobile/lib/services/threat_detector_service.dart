@@ -72,24 +72,54 @@ class ThreatDetectorService {
   }
 
   /// Initializes the TFLite interpreter and allocates memory for 15,600 samples.
+  ///
+  /// Uses a multi-step fallback strategy for device compatibility:
+  /// 1. Try with 2 threads (optimal performance).
+  /// 2. Fall back to 1 thread if device rejects multi-thread options.
+  /// 3. Fall back to default InterpreterOptions (most compatible).
   Future<void> initialize({String modelPath = 'assets/models/aura_model.tflite'}) async {
     if (_isInitialized && _interpreter != null) return;
 
-    try {
-      final options = InterpreterOptions()..threads = 2;
-      _interpreter = await Interpreter.fromAsset(modelPath, options: options);
+    // Pair: (threadCount, label) — null threadCount means "use default options"
+    final List<(int?, String)> attempts = [
+      (2, '2-thread'),
+      (1, '1-thread'),
+      (null, 'default'),
+    ];
 
-      // CRITICAL: YAMNet dynamic input [-1] must be explicitly resized to [15600]
-      _interpreter!.resizeInputTensor(0, [inputSampleLength]);
-      _interpreter!.allocateTensors();
+    Object? lastError;
+    StackTrace? lastStack;
 
-      _isInitialized = true;
-      debugPrint('[ThreatDetector] Loaded $modelPath successfully with input shape [15600]');
-    } catch (e, stack) {
-      debugPrint('[ThreatDetector] Initialization failed: $e\n$stack');
-      rethrow;
+    for (final (threadCount, label) in attempts) {
+      try {
+        if (threadCount != null) {
+          final opts = InterpreterOptions()..threads = threadCount;
+          _interpreter = await Interpreter.fromAsset(modelPath, options: opts);
+        } else {
+          _interpreter = await Interpreter.fromAsset(modelPath);
+        }
+
+        // CRITICAL: YAMNet dynamic input [-1] must be explicitly resized to [15600]
+        _interpreter!.resizeInputTensor(0, [inputSampleLength]);
+        _interpreter!.allocateTensors();
+
+        _isInitialized = true;
+        debugPrint('[ThreatDetector] Loaded $modelPath ($label)');
+        return;
+      } catch (e, stack) {
+        debugPrint('[ThreatDetector] Interpreter init failed ($label): $e');
+        _interpreter?.close();
+        _interpreter = null;
+        lastError = e;
+        lastStack = stack;
+      }
     }
+
+    // All attempts exhausted — rethrow the last error
+    debugPrint('[ThreatDetector] All interpreter initialization attempts failed.');
+    Error.throwWithStackTrace(lastError!, lastStack!);
   }
+
 
   /// Triggers dynamic threshold backoff: elevates threat threshold to 95% for 15 minutes.
   void recordFalseAlarm() {

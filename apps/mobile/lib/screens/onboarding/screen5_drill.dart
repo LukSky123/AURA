@@ -181,19 +181,23 @@ class _Screen5DrillState extends State<Screen5Drill>
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            // Threat Alert Visual Header
+        // Threat Alert Visual Header
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: const [
             Icon(Icons.warning_amber_rounded, color: AuraColors.crimson, size: 24),
             SizedBox(width: 8),
-            Text(
-              'SIMULATED THREAT DRILL',
-              style: TextStyle(
-                color: AuraColors.crimson,
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1.2,
+            Flexible(
+              child: Text(
+                'SIMULATED THREAT DRILL',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: AuraColors.crimson,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.2,
+                ),
               ),
             ),
           ],
