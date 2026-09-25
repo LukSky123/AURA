@@ -215,8 +215,7 @@ class _Screen4CalibrationState extends State<Screen4Calibration>
 
                   // Ambient telemetry chip
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    constraints: const BoxConstraints(maxWidth: 320),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     decoration: BoxDecoration(
                       color: AuraColors.surface,
                       borderRadius: BorderRadius.circular(16),
@@ -237,19 +236,19 @@ class _Screen4CalibrationState extends State<Screen4Calibration>
                             color: _isCalibrated ? Colors.greenAccent : AuraColors.cyan,
                           ),
                         ),
-                        const SizedBox(width: 10),
-                          Flexible(
-                            child: Text(
-                              'Environment: ${_detectedClass.replaceAll('_', ' ').toUpperCase()} (${(_detectedConfidence * 100).toInt()}%)',
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            'Environment: ${_detectedClass.replaceAll('_', ' ').toUpperCase()} (${(_detectedConfidence * 100).toInt()}%)',
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                        ],
+                        ),
+                      ],
                     ),
                   ),
                 ],
