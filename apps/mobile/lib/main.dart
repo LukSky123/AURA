@@ -769,6 +769,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
               MapTab(
                 currentPosition: _currentPosition,
                 incidents: _history,
+                entitlements: entitlements,
+                onShowUpgradePaywall: _showUpgradePaywall,
+                onTriggerSos: () => _beginCountdown(IncidentKind.manualSos),
                 onRequestLocation: () async {
                   final pos = await _locationService.getCurrentPosition();
                   if (mounted && pos != null) {

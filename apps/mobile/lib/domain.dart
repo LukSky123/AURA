@@ -118,3 +118,97 @@ class Incident {
     longitude: longitude ?? this.longitude,
   );
 }
+
+enum SafeHavenType { police, hospital, shelter }
+
+class SafeHaven {
+  const SafeHaven({
+    required this.id,
+    required this.name,
+    required this.type,
+    required this.latitude,
+    required this.longitude,
+    required this.address,
+    this.phone = '112',
+    this.isOpen24Hours = true,
+    this.distanceKm,
+  });
+
+  final String id;
+  final String name;
+  final SafeHavenType type;
+  final double latitude;
+  final double longitude;
+  final String address;
+  final String phone;
+  final bool isOpen24Hours;
+  final double? distanceKm;
+
+  SafeHaven copyWith({double? distanceKm}) => SafeHaven(
+    id: id,
+    name: name,
+    type: type,
+    latitude: latitude,
+    longitude: longitude,
+    address: address,
+    phone: phone,
+    isOpen24Hours: isOpen24Hours,
+    distanceKm: distanceKm ?? this.distanceKm,
+  );
+}
+
+class DangerZone {
+  const DangerZone({
+    required this.id,
+    required this.kind,
+    required this.latitude,
+    required this.longitude,
+    required this.radiusMeters,
+    required this.createdAt,
+    required this.decayWeight,
+    required this.label,
+  });
+
+  final String id;
+  final IncidentKind kind;
+  final double latitude;
+  final double longitude;
+  final double radiusMeters;
+  final DateTime createdAt;
+  /// 1.0 = fresh incident today; decays over 30 days to 0.0.
+  final double decayWeight;
+  final String label;
+}
+
+class RoutePoint {
+  const RoutePoint(this.latitude, this.longitude);
+  final double latitude;
+  final double longitude;
+}
+
+class NavigationRoute {
+  const NavigationRoute({
+    required this.id,
+    required this.isSafest,
+    required this.title,
+    required this.subtitle,
+    required this.threatCount,
+    required this.estimatedMinutes,
+    required this.extraMinutes,
+    required this.distanceKm,
+    required this.points,
+    required this.penaltyScore,
+  });
+
+  final String id;
+  final bool isSafest;
+  final String title;
+  final String subtitle;
+  final int threatCount;
+  final int estimatedMinutes;
+  final int extraMinutes;
+  final double distanceKm;
+  final List<RoutePoint> points;
+  final double penaltyScore;
+}
+
