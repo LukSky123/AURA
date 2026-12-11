@@ -2,6 +2,8 @@ import 'package:aura_mobile/domain.dart';
 import 'package:aura_mobile/screens/map_tab.dart';
 import 'package:aura_mobile/services/smart_routing_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -59,11 +61,8 @@ void main() {
       ];
 
       final zones = routingService.buildDangerZones(
-        originLat: 6.5244,
-        originLng: 3.3792,
         incidents: incidents,
         now: now,
-        includeAmbientZonesIfSparse: false,
       );
 
       expect(zones.length, equals(1));
@@ -72,27 +71,57 @@ void main() {
       expect(zones.first.decayWeight, greaterThan(0.9));
     });
 
-    test('getSafeHavensNear returns sorted 24/7 Police & Hospital Safe Havens', () {
-      final havens = routingService.getSafeHavensNear(
-        lat: 6.5244,
-        lng: 3.3792,
-      );
-
-      expect(havens, isNotEmpty);
-      expect(havens.first.distanceKm, isNotNull);
-      for (int i = 0; i < havens.length - 1; i++) {
-        expect(
-          havens[i].distanceKm! <= havens[i + 1].distanceKm!,
-          isTrue,
-        );
-      }
+    test('buildDangerZones never synthesizes zones when history is empty', () {
+      final zones = routingService.buildDangerZones(incidents: const []);
+      expect(zones, isEmpty);
     });
 
-    test('calculateRoutes produces Safest Route (0 threats) and Fastest Route', () {
-      final zones = routingService.buildDangerZones(
-        originLat: 6.5244,
-        originLng: 3.3792,
-        incidents: const [],
+    test('getSafeHavensNear returns no placeholder havens and sorts supplied ones', () {
+      expect(
+        routingService.getSafeHavensNear(lat: 6.5244, lng: 3.3792),
+        isEmpty,
+      );
+
+      final havens = routingService.getSafeHavensNear(
+        lat: 0,
+        lng: 0,
+        havens: const [
+          SafeHaven(
+            id: 'far',
+            name: 'Far',
+            type: SafeHavenType.police,
+            latitude: 0.05,
+            longitude: 0,
+            address: 'a',
+          ),
+          SafeHaven(
+            id: 'near',
+            name: 'Near',
+            type: SafeHavenType.hospital,
+            latitude: 0.01,
+            longitude: 0,
+            address: 'b',
+          ),
+        ],
+      );
+      expect(havens.map((h) => h.id), ['near', 'far']);
+      expect(havens.first.distanceKm, closeTo(1.11, 0.01));
+    });
+
+    test('calculateRoutes reports real intersections only', () {
+      final now = DateTime.now().toUtc();
+      final onPath = routingService.buildDangerZones(
+        now: now,
+        incidents: [
+          Incident(
+            id: 'mid',
+            kind: IncidentKind.gunshot,
+            status: IncidentStatus.dispatched,
+            createdAt: now.subtract(const Duration(hours: 1)),
+            latitude: 6.5299,
+            longitude: 3.3828,
+          ),
+        ],
       );
 
       final routes = routingService.calculateRoutes(
@@ -100,50 +129,95 @@ void main() {
         originLng: 3.3792,
         destLat: 6.5354,
         destLng: 3.3864,
-        dangerZones: zones,
+        dangerZones: onPath,
       );
-
-      expect(routes.length, equals(2));
       final safest = routes.firstWhere((r) => r.isSafest);
       final fastest = routes.firstWhere((r) => !r.isSafest);
-
-      expect(safest.title, equals('Safest Route'));
       expect(safest.threatCount, equals(0));
-      expect(safest.extraMinutes, greaterThanOrEqualTo(2));
       expect(safest.estimatedMinutes, greaterThan(fastest.estimatedMinutes));
-      expect(fastest.title, equals('Fastest Route'));
-      expect(fastest.threatCount, greaterThanOrEqualTo(1));
+      expect(fastest.threatCount, equals(1));
+
+      final clear = routingService.calculateRoutes(
+        originLat: 6.5244,
+        originLng: 3.3792,
+        destLat: 6.5354,
+        destLng: 3.3864,
+        dangerZones: const [],
+      );
+      expect(clear.firstWhere((r) => !r.isSafest).threatCount, equals(0));
     });
   });
 
-  group('Phase 6 - MapTab Tactical UI Widget Tests', () {
-    testWidgets('Renders search capsule, route comparison drawer, and starts navigation HUD',
+  group('Phase 6 - MapTab live GPS widget tests', () {
+    Position fix() => Position(
+          latitude: 51.507351,
+          longitude: -0.127758,
+          timestamp: DateTime.now(),
+          accuracy: 12,
+          altitude: 0,
+          altitudeAccuracy: 0,
+          heading: 0,
+          headingAccuracy: 0,
+          speed: 0,
+          speedAccuracy: 0,
+        );
+
+    testWidgets('requests location automatically when no fix is available',
         (tester) async {
+      var requests = 0;
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: MapTab(
               currentPosition: null,
               incidents: const [],
+              connectivityCheck: () async => true,
+              onRequestLocation: () async => requests++,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      expect(requests, 1);
+      expect(find.byType(FlutterMap), findsNothing);
+      expect(find.text('GPS position unavailable'), findsOneWidget);
+      expect(find.text('Retry GPS'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('centres on real GPS, shows offline badge, draws no routes',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MapTab(
+              currentPosition: fix(),
+              incidents: const [],
+              connectivityCheck: () async => false,
               onRequestLocation: () async {},
             ),
           ),
         ),
       );
-
       await tester.pump();
 
-      expect(find.text('Ask and plan your routes...'), findsOneWidget);
-      expect(find.text('Safest Route'), findsOneWidget);
-      expect(find.text('Fastest Route'), findsOneWidget);
-      expect(find.text('Begin Navigation'), findsOneWidget);
+      expect(find.text('OFFLINE MODE • Live GPS Lock Active'), findsOneWidget);
+      expect(find.text('51.507351, -0.127758'), findsOneWidget);
+      expect(find.text('Accuracy ±12 m'), findsOneWidget);
+      expect(find.byType(PolylineLayer), findsNothing);
+      for (final fake in ['LUTH', 'Surulere', 'Gbagada', 'Lagos']) {
+        expect(find.textContaining(fake), findsNothing);
+      }
 
-      // Tap Begin Navigation to transition to Active Navigation HUD + Smart Transit Watch
-      await tester.tap(find.text('Begin Navigation'));
-      await tester.pump();
+      final map = tester.widget<FlutterMap>(find.byType(FlutterMap));
+      expect(map.options.initialCenter.latitude, 51.507351);
+      expect(map.options.initialCenter.longitude, -0.127758);
 
-      expect(find.text('Smart Transit Watch'), findsOneWidget);
-      expect(find.text('Arrived Safely'), findsOneWidget);
+      // Dispose to cancel the periodic connectivity timer.
+      await tester.pumpWidget(const SizedBox.shrink());
     });
   });
 }

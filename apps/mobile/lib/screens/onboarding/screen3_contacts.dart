@@ -62,11 +62,9 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
           return;
         }
         setState(() {
-          _contacts.add(TrustedContact(
-            id: const Uuid().v4(),
-            name: name,
-            phone: phone,
-          ));
+          _contacts.add(
+            TrustedContact(id: const Uuid().v4(), name: name, phone: phone),
+          );
           _showProUpsell = false;
         });
       } else if (name.isNotEmpty || phone.isNotEmpty) {
@@ -90,11 +88,9 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
     if (name.isEmpty || phone.isEmpty) return;
 
     setState(() {
-      _contacts.add(TrustedContact(
-        id: const Uuid().v4(),
-        name: name,
-        phone: phone,
-      ));
+      _contacts.add(
+        TrustedContact(id: const Uuid().v4(), name: name, phone: phone),
+      );
       _nameController.clear();
       _phoneController.clear();
     });
@@ -184,21 +180,30 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                       decoration: BoxDecoration(
                         color: AuraColors.surface,
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.1),
+                        ),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
                             children: const [
-                              Icon(Icons.person_pin_rounded, color: AuraColors.cyan, size: 20),
+                              Icon(
+                                Icons.person_pin_rounded,
+                                color: AuraColors.cyan,
+                                size: 20,
+                              ),
                               SizedBox(width: 8),
-                              Text(
-                                'Your Name / Identity',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
+                              Expanded(
+                                child: Text(
+                                  'Your Name / Identity',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
                             ],
@@ -214,13 +219,22 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                           const SizedBox(height: 10),
                           TextField(
                             controller: _userNameController,
-                            style: const TextStyle(color: Colors.white, fontSize: 13),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13,
+                            ),
                             decoration: InputDecoration(
                               hintText: 'Enter your name (e.g. Alex, Kulu)',
-                              hintStyle: const TextStyle(color: Colors.white30, fontSize: 12),
+                              hintStyle: const TextStyle(
+                                color: Colors.white30,
+                                fontSize: 12,
+                              ),
                               filled: true,
                               fillColor: AuraColors.surfaceLow,
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
+                              ),
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(10),
                                 borderSide: BorderSide.none,
@@ -249,8 +263,12 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                       child: Row(
                         children: [
                           Icon(
-                            canProceed ? Icons.check_circle_outline : Icons.error_outline_rounded,
-                            color: canProceed ? AuraColors.cyan : AuraColors.crimson,
+                            canProceed
+                                ? Icons.check_circle_outline
+                                : Icons.error_outline_rounded,
+                            color: canProceed
+                                ? AuraColors.cyan
+                                : AuraColors.crimson,
                             size: 18,
                           ),
                           const SizedBox(width: 8),
@@ -260,7 +278,9 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                                   ? 'Circle active: ${_contacts.length} of 2 contacts configured (Free tier).'
                                   : 'Required: You must add at least 1 emergency contact to activate protection.',
                               style: TextStyle(
-                                color: canProceed ? AuraColors.cyan : AuraColors.crimson,
+                                color: canProceed
+                                    ? AuraColors.cyan
+                                    : AuraColors.crimson,
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -291,19 +311,28 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                         itemBuilder: (context, index) {
                           final c = _contacts[index];
                           return Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
                             decoration: BoxDecoration(
                               color: AuraColors.surface,
                               borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.08),
+                              ),
                             ),
                             child: Row(
                               children: [
                                 CircleAvatar(
                                   radius: 16,
-                                  backgroundColor: AuraColors.cyan.withValues(alpha: 0.15),
+                                  backgroundColor: AuraColors.cyan.withValues(
+                                    alpha: 0.15,
+                                  ),
                                   child: Text(
-                                    c.name.isNotEmpty ? c.name[0].toUpperCase() : '?',
+                                    c.name.isNotEmpty
+                                        ? c.name[0].toUpperCase()
+                                        : '?',
                                     style: const TextStyle(
                                       color: AuraColors.cyan,
                                       fontWeight: FontWeight.bold,
@@ -314,7 +343,8 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         c.name,
@@ -335,7 +365,11 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                                   ),
                                 ),
                                 IconButton(
-                                  icon: const Icon(Icons.close_rounded, size: 18, color: Colors.white38),
+                                  icon: const Icon(
+                                    Icons.close_rounded,
+                                    size: 18,
+                                    color: Colors.white38,
+                                  ),
                                   onPressed: () => _removeContact(index),
                                 ),
                               ],
@@ -353,7 +387,9 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                         decoration: BoxDecoration(
                           color: AuraColors.surface,
                           borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.08),
+                          ),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -369,12 +405,16 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                             const SizedBox(height: 12),
                             SizedBox(
                               width: double.infinity,
-                              height: 44,
                               child: OutlinedButton.icon(
                                 onPressed: _pickFromPhoneContacts,
-                                icon: const Icon(Icons.contacts_rounded, size: 18, color: AuraColors.cyan),
+                                icon: const Icon(
+                                  Icons.contacts_rounded,
+                                  size: 18,
+                                  color: AuraColors.cyan,
+                                ),
                                 label: const Text(
                                   'CHOOSE FROM PHONE CONTACTS',
+                                  textAlign: TextAlign.center,
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w800,
@@ -383,40 +423,69 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                                   ),
                                 ),
                                 style: OutlinedButton.styleFrom(
-                                  side: BorderSide(color: AuraColors.cyan.withValues(alpha: 0.5)),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                  backgroundColor: AuraColors.cyan.withValues(alpha: 0.06),
+                                  minimumSize: const Size(double.infinity, 48),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 14,
+                                    horizontal: 12,
+                                  ),
+                                  side: BorderSide(
+                                    color: AuraColors.cyan.withValues(
+                                      alpha: 0.5,
+                                    ),
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  backgroundColor: AuraColors.cyan.withValues(
+                                    alpha: 0.06,
+                                  ),
                                 ),
                               ),
                             ),
                             const SizedBox(height: 12),
                             Row(
                               children: [
-                                const Expanded(child: Divider(color: Colors.white12)),
+                                const Expanded(
+                                  child: Divider(color: Colors.white12),
+                                ),
                                 Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                  ),
                                   child: Text(
                                     'OR TYPE MANUALLY',
                                     style: TextStyle(
-                                      color: AuraColors.onSurfaceVariant.withValues(alpha: 0.7),
+                                      color: AuraColors.onSurfaceVariant
+                                          .withValues(alpha: 0.7),
                                       fontSize: 10,
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
                                 ),
-                                const Expanded(child: Divider(color: Colors.white12)),
+                                const Expanded(
+                                  child: Divider(color: Colors.white12),
+                                ),
                               ],
                             ),
                             const SizedBox(height: 12),
                             TextField(
                               controller: _nameController,
-                              style: const TextStyle(color: Colors.white, fontSize: 13),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 13,
+                              ),
                               decoration: InputDecoration(
                                 hintText: 'Contact Name (e.g. Mum, Sister)',
-                                hintStyle: const TextStyle(color: AuraColors.onSurfaceVariant, fontSize: 12),
+                                hintStyle: const TextStyle(
+                                  color: AuraColors.onSurfaceVariant,
+                                  fontSize: 12,
+                                ),
                                 filled: true,
                                 fillColor: AuraColors.surfaceLow,
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 12,
+                                ),
                                 border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(10),
                                   borderSide: BorderSide.none,
@@ -427,13 +496,22 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                             TextField(
                               controller: _phoneController,
                               keyboardType: TextInputType.phone,
-                              style: const TextStyle(color: Colors.white, fontSize: 13),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 13,
+                              ),
                               decoration: InputDecoration(
                                 hintText: 'Phone Number (+234...)',
-                                hintStyle: const TextStyle(color: AuraColors.onSurfaceVariant, fontSize: 12),
+                                hintStyle: const TextStyle(
+                                  color: AuraColors.onSurfaceVariant,
+                                  fontSize: 12,
+                                ),
                                 filled: true,
                                 fillColor: AuraColors.surfaceLow,
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 12,
+                                ),
                                 border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(10),
                                   borderSide: BorderSide.none,
@@ -443,15 +521,28 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                             const SizedBox(height: 12),
                             SizedBox(
                               width: double.infinity,
-                              height: 42,
                               child: ElevatedButton.icon(
                                 onPressed: _addContact,
                                 icon: const Icon(Icons.add_rounded, size: 18),
-                                label: const Text('ADD TO EMERGENCY CIRCLE', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                                label: const Text(
+                                  'ADD TO EMERGENCY CIRCLE',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
                                 style: ElevatedButton.styleFrom(
+                                  minimumSize: const Size(double.infinity, 48),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 14,
+                                    horizontal: 12,
+                                  ),
                                   backgroundColor: AuraColors.surfaceHigh,
                                   foregroundColor: AuraColors.cyan,
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
                                 ),
                               ),
                             ),
@@ -468,11 +559,17 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                         decoration: BoxDecoration(
                           color: AuraColors.surfaceHigh,
                           borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: AuraColors.cyan.withValues(alpha: 0.3)),
+                          border: Border.all(
+                            color: AuraColors.cyan.withValues(alpha: 0.3),
+                          ),
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.star_rounded, color: Colors.amber, size: 24),
+                            const Icon(
+                              Icons.star_rounded,
+                              color: Colors.amber,
+                              size: 24,
+                            ),
                             const SizedBox(width: 12),
                             Expanded(
                               child: Column(
@@ -480,12 +577,19 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                                 children: const [
                                   Text(
                                     'AURA Pro Supports 5 Contacts',
-                                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12),
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12,
+                                    ),
                                   ),
                                   SizedBox(height: 2),
                                   Text(
                                     'Upgrade to Pro at the end of onboarding for unlimited cloud SMS and family sirens.',
-                                    style: TextStyle(color: AuraColors.onSurfaceVariant, fontSize: 11),
+                                    style: TextStyle(
+                                      color: AuraColors.onSurfaceVariant,
+                                      fontSize: 11,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -504,12 +608,20 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
             // Continue Button (HARD BLOCKED if contacts is empty)
             SizedBox(
               width: double.infinity,
-              height: 54,
               child: ElevatedButton(
                 onPressed: canProceed ? _handleContinue : null,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: canProceed ? AuraColors.cyan : AuraColors.surfaceHigh,
-                  foregroundColor: canProceed ? AuraColors.background : Colors.white24,
+                  minimumSize: const Size(double.infinity, 48),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 14,
+                    horizontal: 16,
+                  ),
+                  backgroundColor: canProceed
+                      ? AuraColors.cyan
+                      : AuraColors.surfaceHigh,
+                  foregroundColor: canProceed
+                      ? AuraColors.background
+                      : Colors.white24,
                   disabledBackgroundColor: AuraColors.surfaceHigh,
                   disabledForegroundColor: Colors.white24,
                   shape: RoundedRectangleBorder(
@@ -518,6 +630,7 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                 ),
                 child: const Text(
                   'CONTINUE',
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 14,

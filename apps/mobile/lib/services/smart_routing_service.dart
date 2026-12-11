@@ -4,7 +4,7 @@ import '../domain.dart';
 /// SmartRoutingService powers AURA's Phase 6 Tactical OSM Navigation:
 /// - 30-day acoustic crime risk decay weighting
 /// - Danger zone radius & severity mapping
-/// - Safe Haven discovery (Police, Trauma Hospitals, 24/7 Shelters)
+/// - Safe Haven distance sorting (for havens supplied by a verified source)
 /// - Dual-trajectory route calculation (Safest Route vs. Fastest Route)
 class SmartRoutingService {
   const SmartRoutingService();
@@ -56,16 +56,11 @@ class SmartRoutingService {
     }
   }
 
-  /// Builds active [DangerZone]s from user/community incident history with 30-day decay.
-  /// When `includeAmbientZonesIfSparse` is true and fewer than 2 incidents exist near
-  /// the user, seeds 2 tactical ambient threat zones so heatmap and route avoidance
-  /// can be previewed anywhere immediately.
+  /// Builds active [DangerZone]s from real incident history with 30-day decay.
+  /// Only incidents that carry GPS coordinates are mapped; nothing is synthesized.
   List<DangerZone> buildDangerZones({
-    required double originLat,
-    required double originLng,
     required List<Incident> incidents,
     DateTime? now,
-    bool includeAmbientZonesIfSparse = true,
   }) {
     final current = now ?? DateTime.now().toUtc();
     final zones = <DangerZone>[];
@@ -91,144 +86,18 @@ class SmartRoutingService {
       );
     }
 
-    final nearbyCount = zones.where((z) {
-      return calculateDistanceKm(originLat, originLng, z.latitude, z.longitude) <= 5.0;
-    }).length;
-
-    if (includeAmbientZonesIfSparse && nearbyCount < 2) {
-      zones.addAll([
-        DangerZone(
-          id: 'ambient_zone_1',
-          kind: IncidentKind.gunshot,
-          latitude: originLat + 0.0042,
-          longitude: originLng + 0.0028,
-          radiusMeters: 380.0,
-          createdAt: current.subtract(const Duration(hours: 6)),
-          decayWeight: computeDecayWeight(
-            current.subtract(const Duration(hours: 6)),
-            now: current,
-          ),
-          label: 'Gunshot Acoustic Alert (6h ago)',
-        ),
-        DangerZone(
-          id: 'ambient_zone_2',
-          kind: IncidentKind.glassBreak,
-          latitude: originLat + 0.0075,
-          longitude: originLng + 0.0048,
-          radiusMeters: 240.0,
-          createdAt: current.subtract(const Duration(days: 3)),
-          decayWeight: computeDecayWeight(
-            current.subtract(const Duration(days: 3)),
-            now: current,
-          ),
-          label: 'Glass Breakage Alert (3d ago)',
-        ),
-      ]);
-    }
-
     return zones;
   }
 
-  /// Returns curated and local 24/7 Safe Havens sorted by distance from `(lat, lng)`.
+  /// Returns [havens] (e.g. from a verified backend directory) annotated with
+  /// distance from `(lat, lng)` and sorted nearest-first. No placeholder havens
+  /// are generated: an empty input yields an empty list.
   List<SafeHaven> getSafeHavensNear({
     required double lat,
     required double lng,
+    List<SafeHaven> havens = const [],
   }) {
-    final curated = <SafeHaven>[
-      const SafeHaven(
-        id: 'sh_lagos_ikeja_police',
-        name: 'Lagos State Police Command HQ',
-        type: SafeHavenType.police,
-        latitude: 6.5965,
-        longitude: 3.3421,
-        address: 'Oduduwa Way, GRA Ikeja, Lagos',
-        phone: '112',
-      ),
-      const SafeHaven(
-        id: 'sh_lagos_vi_police',
-        name: 'Victoria Island Police Division',
-        type: SafeHavenType.police,
-        latitude: 6.4312,
-        longitude: 3.4218,
-        address: 'Adeola Odeku St, Victoria Island, Lagos',
-        phone: '08039003700',
-      ),
-      const SafeHaven(
-        id: 'sh_lagos_luth',
-        name: 'LUTH 24/7 Trauma & Emergency Center',
-        type: SafeHavenType.hospital,
-        latitude: 6.5176,
-        longitude: 3.3538,
-        address: 'Ishaga Rd, Idi-Araba, Lagos',
-        phone: '112',
-      ),
-      const SafeHaven(
-        id: 'sh_lagos_general',
-        name: 'Lagos Island General Hospital',
-        type: SafeHavenType.hospital,
-        latitude: 6.4511,
-        longitude: 3.3958,
-        address: 'Odan, Broad St, Lagos Island',
-        phone: '08023114566',
-      ),
-      const SafeHaven(
-        id: 'sh_abuja_police',
-        name: 'FCT Police Command Central HQ',
-        type: SafeHavenType.police,
-        latitude: 9.0579,
-        longitude: 7.4951,
-        address: 'Garki Area 11, Abuja FCT',
-        phone: '08032003913',
-      ),
-      const SafeHaven(
-        id: 'sh_abuja_hospital',
-        name: 'National Hospital Abuja Trauma Center',
-        type: SafeHavenType.hospital,
-        latitude: 9.0392,
-        longitude: 7.4633,
-        address: 'Central Business District, Abuja',
-        phone: '112',
-      ),
-    ];
-
-    // Check if user is within 4 km of any curated Nigerian safe haven
-    final hasCloseCurated = curated.any(
-      (h) => calculateDistanceKm(lat, lng, h.latitude, h.longitude) <= 4.0,
-    );
-
-    final combined = <SafeHaven>[
-      ...curated,
-      if (!hasCloseCurated) ...[
-        SafeHaven(
-          id: 'sh_local_police_hq',
-          name: 'Divisional Police Rapid Response HQ',
-          type: SafeHavenType.police,
-          latitude: lat + 0.0110,
-          longitude: lng + 0.0072,
-          address: '24/7 Tactical Patrol Sector Command',
-          phone: '112',
-        ),
-        SafeHaven(
-          id: 'sh_local_trauma_hospital',
-          name: 'Central Emergency & Trauma Hospital',
-          type: SafeHavenType.hospital,
-          latitude: lat - 0.0085,
-          longitude: lng + 0.0095,
-          address: '24/7 Emergency Medical Triage Corridor',
-          phone: '112',
-        ),
-        SafeHaven(
-          id: 'sh_local_safe_shelter',
-          name: 'AURA Verified 24/7 Safe Haven',
-          type: SafeHavenType.shelter,
-          latitude: lat + 0.0068,
-          longitude: lng - 0.0082,
-          address: '24/7 Guarded Transit Safe Zone',
-          phone: '112',
-        ),
-      ],
-    ];
-
+    final combined = havens;
     final withDistances = combined.map((haven) {
       final dist = calculateDistanceKm(lat, lng, haven.latitude, haven.longitude);
       return haven.copyWith(distanceKm: double.parse(dist.toStringAsFixed(2)));
@@ -265,9 +134,7 @@ class SmartRoutingService {
     final rawSafestMinutes = math.max(fastestMinutes + 2, (safestDistKm * 4.4).round());
     final extraMinutes = math.max(2, rawSafestMinutes - fastestMinutes);
 
-    final effectiveFastestThreats = fastestThreats > 0
-        ? fastestThreats
-        : (dangerZones.isNotEmpty ? math.min(2, dangerZones.length) : 0);
+    final effectiveFastestThreats = fastestThreats;
 
     final safestRoute = NavigationRoute(
       id: 'route_safest',
@@ -286,9 +153,11 @@ class SmartRoutingService {
       id: 'route_fastest',
       isSafest: false,
       title: 'Fastest Route',
-      subtitle: effectiveFastestThreats == 1
-          ? 'Passes 1 recent noise alert'
-          : 'Passes $effectiveFastestThreats recent noise alerts',
+      subtitle: effectiveFastestThreats == 0
+          ? 'No recent alerts on this path'
+          : effectiveFastestThreats == 1
+              ? 'Passes 1 recent noise alert'
+              : 'Passes $effectiveFastestThreats recent noise alerts',
       threatCount: effectiveFastestThreats,
       estimatedMinutes: fastestMinutes,
       extraMinutes: 0,

@@ -4,10 +4,7 @@ import '../../services/hardware_button_service.dart';
 import '../../theme/aura_theme.dart';
 
 class Screen2Permissions extends StatefulWidget {
-  const Screen2Permissions({
-    super.key,
-    required this.onNext,
-  });
+  const Screen2Permissions({super.key, required this.onNext});
 
   final VoidCallback onNext;
 
@@ -15,7 +12,8 @@ class Screen2Permissions extends StatefulWidget {
   State<Screen2Permissions> createState() => _Screen2PermissionsState();
 }
 
-class _Screen2PermissionsState extends State<Screen2Permissions> with WidgetsBindingObserver {
+class _Screen2PermissionsState extends State<Screen2Permissions>
+    with WidgetsBindingObserver {
   final HardwareButtonService _hardwareService = HardwareButtonService();
 
   bool _micGranted = false;
@@ -151,7 +149,8 @@ class _Screen2PermissionsState extends State<Screen2Permissions> with WidgetsBin
                     _PermissionCard(
                       icon: Icons.mic_rounded,
                       title: 'Microphone (Acoustic AI)',
-                      subtitle: 'Scans 16 kHz audio locally in RAM for gunshot, explosion, and glass break signatures.',
+                      subtitle:
+                          'Scans 16 kHz audio locally in RAM for gunshot, explosion, and glass break signatures.',
                       isGranted: _micGranted,
                       onGrant: _requestMic,
                       isRequired: true,
@@ -162,7 +161,8 @@ class _Screen2PermissionsState extends State<Screen2Permissions> with WidgetsBin
                     _PermissionCard(
                       icon: Icons.location_on_rounded,
                       title: 'Emergency Location',
-                      subtitle: 'Attaches precise GPS coordinates to the distress SMS sent to your trusted contacts.',
+                      subtitle:
+                          'Attaches precise GPS coordinates to the distress SMS sent to your trusted contacts.',
                       isGranted: _locationGranted,
                       onGrant: _requestLocation,
                       isRequired: true,
@@ -173,7 +173,8 @@ class _Screen2PermissionsState extends State<Screen2Permissions> with WidgetsBin
                     _PermissionCard(
                       icon: Icons.sms_rounded,
                       title: 'Direct SIM SMS Fallback',
-                      subtitle: 'Autonomously fires carrier SMS directly from your device if cellular data is offline.',
+                      subtitle:
+                          'Autonomously fires carrier SMS directly from your device if cellular data is offline.',
                       isGranted: _smsGranted,
                       onGrant: _requestSms,
                       isRequired: false,
@@ -184,7 +185,8 @@ class _Screen2PermissionsState extends State<Screen2Permissions> with WidgetsBin
                     _PermissionCard(
                       icon: Icons.battery_charging_full_rounded,
                       title: 'Battery Whitelist',
-                      subtitle: 'Prevents Android from freezing background acoustic listening when the phone is locked.',
+                      subtitle:
+                          'Prevents Android from freezing background acoustic listening when the phone is locked.',
                       isGranted: _batteryIgnored,
                       onGrant: _requestBattery,
                       isRequired: false,
@@ -201,12 +203,15 @@ class _Screen2PermissionsState extends State<Screen2Permissions> with WidgetsBin
                 if (!allCriticalGranted)
                   SizedBox(
                     width: double.infinity,
-                    height: 48,
                     child: OutlinedButton.icon(
                       onPressed: _requestAll,
-                      icon: const Icon(Icons.bolt_rounded, color: AuraColors.cyan),
+                      icon: const Icon(
+                        Icons.bolt_rounded,
+                        color: AuraColors.cyan,
+                      ),
                       label: const Text(
                         'GRANT ALL PERMISSIONS',
+                        textAlign: TextAlign.center,
                         style: TextStyle(
                           color: AuraColors.cyan,
                           fontWeight: FontWeight.w700,
@@ -214,7 +219,14 @@ class _Screen2PermissionsState extends State<Screen2Permissions> with WidgetsBin
                         ),
                       ),
                       style: OutlinedButton.styleFrom(
-                        side: BorderSide(color: AuraColors.cyan.withValues(alpha: 0.5)),
+                        minimumSize: const Size(double.infinity, 48),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 14,
+                          horizontal: 16,
+                        ),
+                        side: BorderSide(
+                          color: AuraColors.cyan.withValues(alpha: 0.5),
+                        ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
                         ),
@@ -224,18 +236,27 @@ class _Screen2PermissionsState extends State<Screen2Permissions> with WidgetsBin
                 if (!allCriticalGranted) const SizedBox(height: 10),
                 SizedBox(
                   width: double.infinity,
-                  height: 54,
                   child: ElevatedButton(
                     onPressed: widget.onNext,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: allCriticalGranted ? AuraColors.cyan : AuraColors.surfaceHigh,
-                      foregroundColor: allCriticalGranted ? AuraColors.background : Colors.white60,
+                      minimumSize: const Size(double.infinity, 48),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 14,
+                        horizontal: 16,
+                      ),
+                      backgroundColor: allCriticalGranted
+                          ? AuraColors.cyan
+                          : AuraColors.surfaceHigh,
+                      foregroundColor: allCriticalGranted
+                          ? AuraColors.background
+                          : Colors.white60,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
                       ),
                     ),
                     child: const Text(
                       'CONTINUE',
+                      textAlign: TextAlign.center,
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 14,
@@ -279,7 +300,9 @@ class _PermissionCard extends StatelessWidget {
         color: AuraColors.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: isGranted ? Colors.green.withValues(alpha: 0.3) : Colors.white.withValues(alpha: 0.08),
+          color: isGranted
+              ? Colors.green.withValues(alpha: 0.3)
+              : Colors.white.withValues(alpha: 0.08),
         ),
       ),
       child: Row(
@@ -288,7 +311,9 @@ class _PermissionCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: (isGranted ? Colors.green : AuraColors.cyan).withValues(alpha: 0.12),
+              color: (isGranted ? Colors.green : AuraColors.cyan).withValues(
+                alpha: 0.12,
+              ),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(
@@ -317,7 +342,10 @@ class _PermissionCard extends StatelessWidget {
                     ),
                     if (isRequired)
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
                         decoration: BoxDecoration(
                           color: AuraColors.crimson.withValues(alpha: 0.2),
                           borderRadius: BorderRadius.circular(6),
@@ -351,7 +379,10 @@ class _PermissionCard extends StatelessWidget {
               onPressed: onGrant,
               style: TextButton.styleFrom(
                 foregroundColor: AuraColors.cyan,
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
               ),
               child: const Text(
                 'GRANT',

@@ -146,10 +146,11 @@ class _Screen5DrillState extends State<Screen5Drill>
             if (_isDisarmed)
               SizedBox(
                 width: double.infinity,
-                height: 54,
                 child: ElevatedButton(
                   onPressed: widget.onNext,
                   style: ElevatedButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 48),
+                    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
                     backgroundColor: AuraColors.cyan,
                     foregroundColor: AuraColors.background,
                     shape: RoundedRectangleBorder(
@@ -160,6 +161,7 @@ class _Screen5DrillState extends State<Screen5Drill>
                   ),
                   child: const Text(
                     'PROCEED TO MEMBERSHIP PLANS',
+                    textAlign: TextAlign.center,
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 14,
@@ -204,7 +206,7 @@ class _Screen5DrillState extends State<Screen5Drill>
         ),
         const SizedBox(height: 8),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
           decoration: BoxDecoration(
             color: AuraColors.crimsonContainer.withValues(alpha: 0.35),
             borderRadius: BorderRadius.circular(20),
@@ -212,6 +214,7 @@ class _Screen5DrillState extends State<Screen5Drill>
           ),
           child: const Text(
             'GUNSHOT SIGNATURE DETECTED (91% MATCH)',
+            textAlign: TextAlign.center,
             style: TextStyle(
               color: Colors.white,
               fontWeight: FontWeight.w700,
@@ -285,61 +288,71 @@ class _Screen5DrillState extends State<Screen5Drill>
           onPointerDown: (_) => _onHoldStart(),
           onPointerUp: (_) => _onHoldEnd(),
           onPointerCancel: (_) => _onHoldEnd(),
-          child: Stack(
-            children: [
-              Container(
-                width: double.infinity,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: AuraColors.surface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
-                ),
-              ),
-              // Animated filling progress fill
-              AnimatedBuilder(
-                animation: _disarmController,
-                builder: (context, child) {
-                  return FractionallySizedBox(
-                    widthFactor: _disarmController.value,
-                    child: Container(
-                      height: 56,
-                      decoration: BoxDecoration(
-                        color: Colors.green.shade700,
-                        borderRadius: BorderRadius.circular(16),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.green.withValues(alpha: 0.4),
-                            blurRadius: 16,
-                          ),
-                        ],
-                      ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 54),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Positioned.fill(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: AuraColors.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
                     ),
-                  );
-                },
-              ),
-              SizedBox(
-                height: 56,
-                child: Center(
+                  ),
+                ),
+                // Animated filling progress fill
+                Positioned.fill(
+                  child: AnimatedBuilder(
+                    animation: _disarmController,
+                    builder: (context, child) {
+                      return Align(
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: _disarmController.value,
+                          heightFactor: 1.0,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: Colors.green.shade700,
+                              borderRadius: BorderRadius.circular(16),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.green.withValues(alpha: 0.4),
+                                  blurRadius: 16,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: const [
                       Icon(Icons.touch_app_rounded, color: Colors.white, size: 20),
                       SizedBox(width: 8),
-                      Text(
-                        'HOLD 2 SECONDS TO DISARM',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 13,
-                          letterSpacing: 1.0,
+                      Flexible(
+                        child: Text(
+                          'HOLD 2 SECONDS TO DISARM',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
+                            letterSpacing: 1.0,
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
 
