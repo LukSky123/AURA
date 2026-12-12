@@ -38,7 +38,8 @@ class ProfileTab extends StatelessWidget {
     final currentTier = entitlementService.entitlements.value.tier;
     final maxContacts = entitlementService.entitlements.value.contactLimit;
 
-    return ListView(
+    return SafeArea(
+      child: ListView(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       children: [
         // Subscription Tier Glass Card
@@ -189,12 +190,15 @@ class ProfileTab extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              'Trusted Contacts (${contacts.length}/$maxContacts)',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
+            Expanded(
+              child: Text(
+                'Trusted Contacts (${contacts.length}/$maxContacts)',
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
             if (contacts.length < maxContacts)
@@ -346,6 +350,7 @@ class ProfileTab extends StatelessWidget {
         ],
         const SizedBox(height: 16),
       ],
+      ),
     );
   }
 }

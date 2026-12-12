@@ -107,6 +107,18 @@ class _AuraAppState extends State<AuraApp> {
         title: 'AURA',
         theme: AuraTheme.darkTheme,
         debugShowCheckedModeBanner: false,
+        builder: (context, child) {
+          final mediaQuery = MediaQuery.of(context);
+          return MediaQuery(
+            data: mediaQuery.copyWith(
+              textScaler: mediaQuery.textScaler.clamp(
+                minScaleFactor: 0.85,
+                maxScaleFactor: 1.0,
+              ),
+            ),
+            child: child ?? const SizedBox.shrink(),
+          );
+        },
         home: _isLoading
             ? const Scaffold(
                 backgroundColor: AuraColors.background,
@@ -332,32 +344,36 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
 
     final dispatchResult = await _repository.dispatch(dispatched);
+    final builtTargets = _contacts
+        .map(
+          (c) => FallbackSmsTarget(
+            phone: c.phone,
+            message:
+                'Hi ${c.name.isNotEmpty ? c.name : "there"}, $userName is in trouble, here is their location: $locStr. Sent from AURA AI',
+          ),
+        )
+        .toList();
     final effectiveTargets = dispatchResult.fallbackTargets.isNotEmpty
         ? dispatchResult.fallbackTargets
-        : dispatched.fallbackTargets;
+        : (dispatched.fallbackTargets.isNotEmpty
+            ? dispatched.fallbackTargets
+            : builtTargets);
 
-    // Dispatch direct carrier SMS via Android SmsManager
+    // Dispatch direct carrier SMS silently via Android SmsManager.
+    // ONLY fall back to launching the native SMS app if silent dispatch fails.
+    bool silentSmsSent = false;
     if (dispatchResult.mode == SmsDispatchMode.fallbackToLocalSim &&
         effectiveTargets.isNotEmpty) {
-      final success =
-          await _simSmsService.sendLocalSms(targets: effectiveTargets);
-      if (mounted && !success) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-                'Warning: Carrier SMS background send failed. Check SMS permission & airtime.'),
-            backgroundColor: Colors.red,
-          ),
+      silentSmsSent = await _simSmsService.sendLocalSms(
+        targets: effectiveTargets,
+      );
+      if (!silentSmsSent && _contacts.isNotEmpty) {
+        final primary = _contacts.first;
+        await _hardwareService.openSmsDraft(
+          phone: primary.phone,
+          message: effectiveTargets.first.message,
         );
       }
-    }
-
-    // Launch native SMS app with draft prepared for immediate user viewing/sending
-    if (_contacts.isNotEmpty) {
-      final primary = _contacts.first;
-      final draftMsg =
-          'Hi ${primary.name.isNotEmpty ? primary.name : "there"}, $userName is in trouble, here is their location: $locStr. Sent from AURA AI';
-      await _hardwareService.openSmsDraft(phone: primary.phone, message: draftMsg);
     }
 
     // Subscribe to real-time incident status and contact acknowledgements
@@ -388,11 +404,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            dispatchResult.isQueuedOffline
-                ? 'Device is offline. Emergency alert queued locally and prepared in Messages.'
-                : 'Emergency alert dispatched to your contacts and prepared in Messages.',
+            silentSmsSent
+                ? (dispatchResult.isQueuedOffline
+                    ? 'Device offline. Emergency SMS with live GPS coordinates dispatched silently to your trusted contacts.'
+                    : 'Emergency SMS with live GPS coordinates dispatched silently to your trusted contacts.')
+                : 'Background carrier SMS unavailable (check SMS permission & SIM). Draft prepared in Messages.',
           ),
-          backgroundColor: Colors.orange,
+          backgroundColor:
+              silentSmsSent ? Colors.green.shade700 : Colors.orange,
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text(
+            'Emergency SMS with live GPS coordinates dispatched silently via AURA Cloud.',
+          ),
+          backgroundColor: Colors.green.shade700,
         ),
       );
     }
@@ -513,12 +541,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Upgrade AURA Safety',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
+                  const Expanded(
+                    child: Text(
+                      'Upgrade AURA Safety',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                   IconButton(
@@ -682,14 +713,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                   ),
                   const SizedBox(width: 6),
-                  Text(
-                    _listening ? 'Active • Monitoring' : 'Standby • Paused',
-                    style: TextStyle(
-                      color: _listening
-                          ? AuraColors.cyan
-                          : AuraColors.onSurfaceVariant,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
+                  Flexible(
+                    child: Text(
+                      _listening ? 'Active • Monitoring' : 'Standby • Paused',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: _listening
+                            ? AuraColors.cyan
+                            : AuraColors.onSurfaceVariant,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ],
@@ -824,7 +858,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
         child: NavigationBar(
           selectedIndex: _currentTab,
-          onDestinationSelected: (idx) => setState(() => _currentTab = idx),
+          onDestinationSelected: (idx) async {
+            setState(() => _currentTab = idx);
+            if (idx == 2 && _currentPosition == null) {
+              final pos = await _locationService.getCurrentPosition();
+              if (mounted && pos != null) {
+                setState(() => _currentPosition = pos);
+              }
+            }
+          },
           backgroundColor: Colors.transparent,
           indicatorColor: AuraColors.cyan.withValues(alpha: 0.15),
           destinations: const [
@@ -890,15 +932,19 @@ class _PlanCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
+              Expanded(
+                child: Text(
+                  title,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
                 ),
               ),
-              if (isRecommended)
+              if (isRecommended) ...[
+                const SizedBox(width: 8),
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -915,6 +961,7 @@ class _PlanCard extends StatelessWidget {
                     ),
                   ),
                 ),
+              ],
             ],
           ),
           const SizedBox(height: 4),
@@ -953,12 +1000,15 @@ class _PlanCard extends StatelessWidget {
             child: FilledButton(
               onPressed: onSelect,
               style: FilledButton.styleFrom(
+                minimumSize: const Size(double.infinity, 48),
+                padding:
+                    const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
                 backgroundColor:
                     isRecommended ? AuraColors.cyan : AuraColors.surface,
                 foregroundColor:
                     isRecommended ? AuraColors.background : Colors.white,
               ),
-              child: Text(buttonText),
+              child: Text(buttonText, textAlign: TextAlign.center),
             ),
           ),
         ],

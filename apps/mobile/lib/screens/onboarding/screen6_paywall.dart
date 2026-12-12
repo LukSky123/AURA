@@ -109,10 +109,11 @@ class _Screen6PaywallState extends State<Screen6Paywall> {
               children: [
                 SizedBox(
                   width: double.infinity,
-                  height: 52,
                   child: ElevatedButton(
                     onPressed: () => widget.onFinish(_selectedTier),
                     style: ElevatedButton.styleFrom(
+                      minimumSize: const Size(double.infinity, 48),
+                      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
                       backgroundColor: AuraColors.cyan,
                       foregroundColor: AuraColors.background,
                       shape: RoundedRectangleBorder(
@@ -125,6 +126,7 @@ class _Screen6PaywallState extends State<Screen6Paywall> {
                       _selectedTier == SubscriptionTier.free
                           ? 'CONTINUE WITH FREE TIER'
                           : 'SUBSCRIBE VIA PAYSTACK',
+                      textAlign: TextAlign.center,
                       style: const TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 13,
@@ -136,8 +138,13 @@ class _Screen6PaywallState extends State<Screen6Paywall> {
                 const SizedBox(height: 8),
                 TextButton(
                   onPressed: () => widget.onFinish(SubscriptionTier.free),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 44),
+                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+                  ),
                   child: const Text(
                     'Skip for now (Continue with Free Tier)',
+                    textAlign: TextAlign.center,
                     style: TextStyle(
                       color: AuraColors.onSurfaceVariant,
                       fontSize: 12,

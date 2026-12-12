@@ -111,10 +111,11 @@ class Screen1Privacy extends StatelessWidget {
             // CTA Button
             SizedBox(
               width: double.infinity,
-              height: 54,
               child: ElevatedButton(
                 onPressed: onNext,
                 style: ElevatedButton.styleFrom(
+                  minimumSize: const Size(double.infinity, 48),
+                  padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
                   backgroundColor: AuraColors.cyan,
                   foregroundColor: AuraColors.background,
                   shape: RoundedRectangleBorder(
@@ -125,6 +126,7 @@ class Screen1Privacy extends StatelessWidget {
                 ),
                 child: const Text(
                   'I UNDERSTAND & ACCEPT',
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 14,

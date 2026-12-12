@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:tflite_flutter/tflite_flutter.dart';
-
+import 'package:flutter/services.dart';
 import '../domain.dart';
 
 class ThreatPrediction {
@@ -45,7 +45,7 @@ class ThreatDetectorService {
   ];
 
   static const double baselineThreshold = 0.80; // 80%
-  static const double backoffThreshold = 0.95;  // 95%
+  static const double backoffThreshold = 0.95; // 95%
   static const Duration backoffDuration = Duration(minutes: 15);
 
   Interpreter? _interpreter;
@@ -61,7 +61,8 @@ class ThreatDetectorService {
   }
 
   /// Current active confidence threshold required for threats.
-  double get currentThreshold => isBackoffActive ? backoffThreshold : baselineThreshold;
+  double get currentThreshold =>
+      isBackoffActive ? backoffThreshold : baselineThreshold;
 
   /// Time remaining on threshold backoff, or null if inactive.
   Duration? get backoffRemaining {
@@ -73,64 +74,167 @@ class ThreatDetectorService {
 
   /// Initializes the TFLite interpreter and allocates memory for 15,600 samples.
   ///
-  /// Uses a multi-step fallback strategy for device compatibility:
-  /// 1. Try with 2 threads (optimal performance).
-  /// 2. Fall back to 1 thread if device rejects multi-thread options.
-  /// 3. Fall back to default InterpreterOptions (most compatible).
-  Future<void> initialize({String modelPath = 'assets/models/aura_model.tflite'}) async {
+  /// Loads raw bytes via [rootBundle.load] (searching standard paths and
+  /// falling back to any `.tflite` entry in [AssetManifest]) and instantiates
+  /// [Interpreter.fromBuffer] using a 3-step compatibility fallback:
+  /// 1. 2 CPU threads
+  /// 2. 1 CPU thread
+  /// 3. Default [InterpreterOptions]
+  Future<void> initialize({
+    String modelPath = 'assets/models/aura_model.tflite',
+  }) async {
     if (_isInitialized && _interpreter != null) return;
 
-    // Pair: (threadCount, label) — null threadCount means "use default options"
-    final List<(int?, String)> attempts = [
-      (2, '2-thread'),
-      (1, '1-thread'),
-      (null, 'default'),
+    final candidatePaths = <String>{
+      modelPath,
+      'assets/models/aura_model.tflite',
+      'assets/aura_model.tflite',
+    };
+
+    final triedPaths = <String>[];
+    Uint8List? modelBytes;
+    String? loadedPath;
+
+    Future<bool> tryLoadPath(String path) async {
+      if (triedPaths.contains(path)) return false;
+      triedPaths.add(path);
+      try {
+        final byteData = await rootBundle.load(path);
+        final bytes = byteData.buffer.asUint8List(
+          byteData.offsetInBytes,
+          byteData.lengthInBytes,
+        );
+        if (bytes.isEmpty) {
+          debugPrint('[ThreatDetector] Asset "$path" is empty (0 bytes).');
+          return false;
+        }
+        modelBytes = bytes;
+        loadedPath = path;
+        debugPrint(
+          '[ThreatDetector] Loaded "$path" (${bytes.length} bytes).',
+        );
+        return true;
+      } catch (e) {
+        debugPrint('[ThreatDetector] Candidate asset "$path" not loaded: $e');
+        return false;
+      }
+    }
+
+    for (final path in candidatePaths) {
+      if (await tryLoadPath(path)) break;
+    }
+
+    // Discover any bundled .tflite asset via AssetManifest if standard paths failed
+    if (modelBytes == null) {
+      try {
+        final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+        final tfliteAssets = manifest
+            .listAssets()
+            .where((asset) => asset.toLowerCase().endsWith('.tflite'))
+            .toList();
+        debugPrint(
+          '[ThreatDetector] AssetManifest discovered .tflite assets: $tfliteAssets',
+        );
+        for (final asset in tfliteAssets) {
+          if (await tryLoadPath(asset)) break;
+        }
+      } catch (e) {
+        debugPrint(
+          '[ThreatDetector] AssetManifest scan unavailable: $e',
+        );
+      }
+    }
+
+    if (modelBytes == null || modelBytes!.isEmpty) {
+      throw StateError(
+        'No valid .tflite model found in APK assets. Tried: ${triedPaths.join(', ')}.',
+      );
+    }
+
+    final bytes = modelBytes!;
+    final List<(InterpreterOptions Function(), String)> attempts = [
+      (() => InterpreterOptions()..threads = 2, '2-thread'),
+      (() => InterpreterOptions()..threads = 1, '1-thread'),
+      (() => InterpreterOptions(), 'default-options'),
     ];
 
     Object? lastError;
     StackTrace? lastStack;
 
-    for (final (threadCount, label) in attempts) {
+    for (final (buildOptions, label) in attempts) {
+      InterpreterOptions? opts;
       try {
-        if (threadCount != null) {
-          final opts = InterpreterOptions()..threads = threadCount;
-          _interpreter = await Interpreter.fromAsset(modelPath, options: opts);
-        } else {
-          _interpreter = await Interpreter.fromAsset(modelPath);
-        }
+        opts = buildOptions();
+        _interpreter = Interpreter.fromBuffer(bytes, options: opts);
 
-        // CRITICAL: YAMNet dynamic input [-1] must be explicitly resized to [15600]
+        // Explicitly resize dynamic [-1] input tensor to [15600] (0.975s @ 16 kHz)
         _interpreter!.resizeInputTensor(0, [inputSampleLength]);
         _interpreter!.allocateTensors();
 
+        final inputTensor = _interpreter!.getInputTensor(0);
+        final outputTensor = _interpreter!.getOutputTensor(0);
+        final inputShape = inputTensor.shape;
+        final outputShape = outputTensor.shape;
+
+        debugPrint(
+          '[ThreatDetector] Interpreter ready ($label) from "$loadedPath" '
+          '(${bytes.length} bytes) | input=$inputShape (${inputTensor.type}), '
+          'output=$outputShape (${outputTensor.type})',
+        );
+
+        if (inputShape.isEmpty ||
+            inputShape.last != inputSampleLength ||
+            outputShape.isEmpty ||
+            outputShape.last != classes.length) {
+          throw StateError(
+            'TFLite tensor shape mismatch for "$loadedPath" (${bytes.length} bytes): '
+            'expected input [*, $inputSampleLength] & output [*, ${classes.length}], '
+            'got input=$inputShape & output=$outputShape.',
+          );
+        }
+
         _isInitialized = true;
-        debugPrint('[ThreatDetector] Loaded $modelPath ($label)');
         return;
       } catch (e, stack) {
-        debugPrint('[ThreatDetector] Interpreter init failed ($label): $e');
+        debugPrint(
+          '[ThreatDetector] Init attempt ($label) failed for "$loadedPath" '
+          '(${bytes.length} bytes): $e\n$stack',
+        );
         _interpreter?.close();
         _interpreter = null;
         lastError = e;
         lastStack = stack;
+      } finally {
+        try {
+          opts?.delete();
+        } catch (_) {}
       }
     }
 
-    // All attempts exhausted — rethrow the last error
-    debugPrint('[ThreatDetector] All interpreter initialization attempts failed.');
-    Error.throwWithStackTrace(lastError!, lastStack!);
+    debugPrint(
+      '[ThreatDetector] All interpreter init attempts failed for "$loadedPath" '
+      '(${bytes.length} bytes). Last error: $lastError\n$lastStack',
+    );
+    throw StateError(
+      'Unable to initialize TFLite interpreter for "$loadedPath" '
+      '(${bytes.length} bytes): $lastError',
+    );
   }
-
 
   /// Triggers dynamic threshold backoff: elevates threat threshold to 95% for 15 minutes.
   void recordFalseAlarm() {
     _backoffUntil = DateTime.now().add(backoffDuration);
-    debugPrint('[ThreatDetector] False alarm logged. Dynamic threshold elevated to 95% until $_backoffUntil');
+    debugPrint(
+      '[ThreatDetector] False alarm logged. Dynamic threshold elevated to 95% until $_backoffUntil',
+    );
   }
 
   /// Manually clears any active threshold backoff.
   void clearBackoff() {
     _backoffUntil = null;
-    debugPrint('[ThreatDetector] Threshold backoff cleared. Restored to 80% baseline.');
+    debugPrint(
+      '[ThreatDetector] Threshold backoff cleared. Restored to 80% baseline.',
+    );
   }
 
   /// Alias for clearing backoff.
@@ -143,11 +247,15 @@ class ThreatDetectorService {
   Future<ThreatPrediction?> predict(Float32List audioBuffer) async {
     final interpreter = _interpreter;
     if (!_isInitialized || interpreter == null) {
-      throw StateError('ThreatDetectorService must be initialized before calling predict()');
+      throw StateError(
+        'ThreatDetectorService must be initialized before calling predict()',
+      );
     }
 
     if (audioBuffer.length != inputSampleLength) {
-      throw ArgumentError('Input buffer must have length $inputSampleLength, got ${audioBuffer.length}');
+      throw ArgumentError(
+        'Input buffer must have length $inputSampleLength, got ${audioBuffer.length}',
+      );
     }
 
     // Yield to the event loop so background processing does not stall UI frame rendering

@@ -41,10 +41,12 @@ class _RadarVisualizerState extends State<RadarVisualizer>
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SizedBox(
-          width: 280,
-          height: 280,
-          child: Stack(
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: SizedBox(
+            width: 280,
+            height: 280,
+            child: Stack(
             alignment: Alignment.center,
             children: [
               // Ambient radial glow
@@ -160,6 +162,7 @@ class _RadarVisualizerState extends State<RadarVisualizer>
                 ),
               ),
             ],
+          ),
           ),
         ),
         const SizedBox(height: 18),

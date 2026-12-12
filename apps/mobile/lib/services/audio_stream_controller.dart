@@ -63,6 +63,7 @@ class AudioStreamController {
   Timer? _inferenceTimer;
   bool _isListening = false;
   bool _isProcessingInference = false;
+  int? _carryByte;
 
   /// Stream emitting qualified acoustic threats (confidence >= active threshold).
   Stream<ThreatPrediction> get threatStream => _threatController.stream;
@@ -85,9 +86,14 @@ class AudioStreamController {
     if (_isListening) return true;
 
     // Check & request microphone permission
-    final micStatus = await Permission.microphone.request();
+    var micStatus = await Permission.microphone.status;
     if (!micStatus.isGranted) {
-      debugPrint('[AudioStreamController] Microphone permission denied ($micStatus)');
+      micStatus = await Permission.microphone.request();
+    }
+    if (!micStatus.isGranted) {
+      debugPrint(
+        '[AudioStreamController] Microphone permission denied ($micStatus)',
+      );
       return false;
     }
 
@@ -95,13 +101,14 @@ class AudioStreamController {
 
     try {
       _buffer.clear();
+      _carryByte = null;
 
       // Configure raw 16 kHz 16-bit mono PCM recording stream
       const config = RecordConfig(
         encoder: AudioEncoder.pcm16bits,
         sampleRate: 16000,
         numChannels: 1,
-        autoGain: true,
+        autoGain: false,
         echoCancel: false,
         noiseSuppress: false,
       );
@@ -133,10 +140,25 @@ class AudioStreamController {
   }
 
   /// Converts raw 16-bit little-endian PCM bytes into normalized [-1.0, 1.0] Float32 samples.
+  ///
+  /// A trailing odd byte is carried into the next chunk so int16 alignment is
+  /// never lost when the platform splits a sample across two chunks.
   void _onAudioChunkReceived(Uint8List chunk) {
     if (chunk.isEmpty) return;
 
-    final byteData = ByteData.sublistView(chunk);
+    Uint8List data = chunk;
+    final carry = _carryByte;
+    if (carry != null) {
+      data = Uint8List(chunk.length + 1)
+        ..[0] = carry
+        ..setRange(1, chunk.length + 1, chunk);
+      _carryByte = null;
+    }
+    if (data.length.isOdd) {
+      _carryByte = data[data.length - 1];
+    }
+
+    final byteData = ByteData.sublistView(data);
     final sampleCount = byteData.lengthInBytes ~/ 2;
     if (sampleCount == 0) return;
 
