@@ -140,6 +140,23 @@ class HardwareButtonService {
   }
 
   /// Opens native SMS messaging app with pre-filled recipient and distress message draft.
+  /// Urgent full-screen "danger heard" alert for when AURA is not on screen.
+  Future<void> showThreatAlert({required String title, required String body}) async {
+    try {
+      await _nativeMethods.invokeMethod('showThreatAlert', {'title': title, 'body': body});
+    } catch (e) {
+      debugPrint('[HardwareButtonService] showThreatAlert error: $e');
+    }
+  }
+
+  Future<void> clearThreatAlert() async {
+    try {
+      await _nativeMethods.invokeMethod('clearThreatAlert');
+    } catch (e) {
+      debugPrint('[HardwareButtonService] clearThreatAlert error: $e');
+    }
+  }
+
   Future<bool> openSmsDraft({required String phone, required String message}) async {
     try {
       final bool? res = await _nativeMethods.invokeMethod<bool>('openSmsDraft', {

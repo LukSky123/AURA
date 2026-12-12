@@ -8,8 +8,10 @@ export async function sendTermiiSms(options: SendSmsOptions): Promise<{ success:
   const senderId = Deno.env.get('TERMII_SENDER_ID') || 'AURA';
 
   if (!apiKey) {
-    console.warn(`[DEV/MOCK] Termii API Key not configured. Simulating SMS to ${options.to}: "${options.message}"`);
-    return { success: true, id: `mock-${Date.now()}` };
+    // Never report a fake success: the app relies on this to know whether
+    // contacts were really texted.
+    console.warn(`Termii API key not configured; SMS to ${options.to} NOT sent.`);
+    return { success: false, error: 'TERMII_API_KEY not configured' };
   }
 
   try {

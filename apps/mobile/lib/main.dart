@@ -21,6 +21,7 @@ import 'services/location_stream_service.dart';
 import 'services/onboarding_storage.dart';
 import 'services/sim_sms_service.dart';
 import 'theme/aura_theme.dart';
+import 'widgets/aura_ui.dart';
 import 'widgets/threat_alert_overlay.dart';
 
 const _dispatchThreshold = 0.80;
@@ -182,6 +183,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   bool _optInAudioDonation = true;
   bool _accessibilityEnabled = false;
   bool _batteryOptimizationIgnored = false;
+  String _userName = '';
 
   @override
   void initState() {
@@ -197,6 +199,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _entitlementService.purchaseSubscription(widget.initialTier!);
     }
     _initSystemReadiness();
+    OnboardingStorage.getUserName().then((n) {
+      if (mounted) setState(() => _userName = n);
+    });
 
     _detectionSubscription = _detectionService.events.listen((event) {
       if (mounted) {
@@ -252,6 +257,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  static String _soundDescription(IncidentKind kind) {
+    switch (kind) {
+      case IncidentKind.gunshot:
+        return 'It sounded like a gunshot';
+      case IncidentKind.glassBreak:
+        return 'It sounded like breaking glass';
+      case IncidentKind.explosion:
+        return 'It sounded like an explosion';
+      case IncidentKind.collision:
+        return 'It sounded like a crash';
+      case IncidentKind.manualSos:
+        return 'SOS started';
+    }
+  }
+
   Future<void> _beginCountdown(IncidentKind kind,
       {double? confidence, bool immediate = false}) async {
     if (_active != null && !immediate) return;
@@ -270,6 +290,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
       latitude: _currentPosition?.latitude,
       longitude: _currentPosition?.longitude,
     );
+
+    // AURA may be in the background or the phone locked: raise an urgent
+    // full-screen alert so the user can still cancel within the countdown.
+    if (!immediate &&
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      unawaited(_hardwareService.showThreatAlert(
+        title: 'Danger heard: are you okay?',
+        body:
+            '${_soundDescription(kind)}. Your circle will be alerted in 20 seconds. Tap if you\'re safe.',
+      ));
+    }
 
     // Start live GPS tracking stream
     _locationSubscription?.cancel();
@@ -309,9 +340,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
+  final Set<String> _dispatchedIncidentIds = <String>{};
+
   Future<void> _dispatch(Incident incident) async {
-    final entitlements = _entitlementService.current;
-    final bool useCloudSms = entitlements.canSendCloudSms;
+    // The countdown timer, "Send now" and hardware triggers can race; never
+    // alert contacts twice for the same incident.
+    if (!_dispatchedIncidentIds.add(incident.id)) return;
+    _timer?.cancel();
+    unawaited(_hardwareService.clearThreatAlert());
 
     final lat = _currentPosition?.latitude ?? incident.latitude;
     final lng = _currentPosition?.longitude ?? incident.longitude;
@@ -325,26 +361,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final rawUserName = await OnboardingStorage.getUserName();
     final userName = rawUserName.isNotEmpty ? rawUserName : 'AURA User';
 
-    final dispatched = incident.copyWith(
-      status: IncidentStatus.dispatched,
-      smsDispatchMode: useCloudSms
-          ? SmsDispatchMode.cloudTermii
-          : SmsDispatchMode.fallbackToLocalSim,
-      fallbackTargets: useCloudSms
-          ? []
-          : _contacts
-              .map((c) => FallbackSmsTarget(
-                    phone: c.phone,
-                    message:
-                        'Hi ${c.name.isNotEmpty ? c.name : "there"}, $userName is in trouble, here is their location: $locStr. Sent from AURA AI',
-                  ))
-              .toList(),
-      latitude: lat,
-      longitude: lng,
-    );
-
-    final dispatchResult = await _repository.dispatch(dispatched);
-    final builtTargets = _contacts
+    final simTargets = _contacts
         .map(
           (c) => FallbackSmsTarget(
             phone: c.phone,
@@ -353,28 +370,36 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         )
         .toList();
-    final effectiveTargets = dispatchResult.fallbackTargets.isNotEmpty
-        ? dispatchResult.fallbackTargets
-        : (dispatched.fallbackTargets.isNotEmpty
-            ? dispatched.fallbackTargets
-            : builtTargets);
 
-    // Dispatch direct carrier SMS silently via Android SmsManager.
-    // ONLY fall back to launching the native SMS app if silent dispatch fails.
-    bool silentSmsSent = false;
-    if (dispatchResult.mode == SmsDispatchMode.fallbackToLocalSim &&
-        effectiveTargets.isNotEmpty) {
-      silentSmsSent = await _simSmsService.sendLocalSms(
-        targets: effectiveTargets,
+    final dispatched = incident.copyWith(
+      status: IncidentStatus.dispatched,
+      smsDispatchMode: SmsDispatchMode.fallbackToLocalSim,
+      fallbackTargets: simTargets,
+      latitude: lat,
+      longitude: lng,
+    );
+
+    // The phone's own SIM is the primary channel: it is always used, works
+    // without data, and reports real carrier confirmation. Cloud SMS (Termii)
+    // is only an extra layer and never replaces it. Both start immediately.
+    final simFuture = _simSmsService.sendLocalSms(targets: simTargets);
+    final repoFuture = _repository.dispatch(dispatched);
+
+    final simReport = await simFuture;
+    if (simReport.failed.isNotEmpty) {
+      // Last resort: open a pre-filled message to every unconfirmed contact.
+      await _hardwareService.openSmsDraft(
+        phone: simReport.failed.map((t) => t.phone).join(';'),
+        message: simReport.failed.first.message,
       );
-      if (!silentSmsSent && _contacts.isNotEmpty) {
-        final primary = _contacts.first;
-        await _hardwareService.openSmsDraft(
-          phone: primary.phone,
-          message: effectiveTargets.first.message,
-        );
-      }
     }
+
+    final dispatchResult = await repoFuture;
+    final cloudConfirmed = dispatchResult.mode == SmsDispatchMode.cloudTermii &&
+        dispatchResult.cloudSmsSentCount > 0;
+    final recordedMode = (!simReport.anySent && cloudConfirmed)
+        ? SmsDispatchMode.cloudTermii
+        : SmsDispatchMode.fallbackToLocalSim;
 
     // Subscribe to real-time incident status and contact acknowledgements
     _incidentSyncSubscription?.cancel();
@@ -395,41 +420,54 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     if (!mounted) return;
     setState(() {
-      _history.insert(0, dispatchResult.incident);
+      _history.insert(
+        0,
+        dispatchResult.incident.copyWith(smsDispatchMode: recordedMode),
+      );
       _active = null;
       _remaining = 0;
     });
 
-    if (dispatchResult.mode == SmsDispatchMode.fallbackToLocalSim) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            silentSmsSent
-                ? (dispatchResult.isQueuedOffline
-                    ? 'Device offline. Emergency SMS with live GPS coordinates dispatched silently to your trusted contacts.'
-                    : 'Emergency SMS with live GPS coordinates dispatched silently to your trusted contacts.')
-                : 'Background carrier SMS unavailable (check SMS permission & SIM). Draft prepared in Messages.',
-          ),
-          backgroundColor:
-              silentSmsSent ? Colors.green.shade700 : Colors.orange,
-        ),
-      );
+    final total = simTargets.length;
+    final String message;
+    final Color color;
+    if (total == 0) {
+      message = 'No emergency contacts set up. Add contacts in Profile.';
+      color = Colors.orange;
+    } else if (simReport.allSent) {
+      message = total == 1
+          ? 'Alert sent to your contact with your live location.'
+          : 'Alert sent to all $total contacts with your live location.';
+      color = Colors.green.shade700;
+    } else if (simReport.permissionDenied) {
+      message = cloudConfirmed
+          ? 'SMS permission is off. Alert went out via AURA Cloud instead; a message draft is open too.'
+          : 'SMS permission is off, so AURA could not text your contacts. A message draft is open. Press send.';
+      color = cloudConfirmed ? Colors.orange : Colors.red.shade700;
+    } else if (simReport.anySent) {
+      message =
+          'Alert sent to ${simReport.sent.length} of $total contacts. A draft is open for the rest. Press send.';
+      color = Colors.orange;
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text(
-            'Emergency SMS with live GPS coordinates dispatched silently via AURA Cloud.',
-          ),
-          backgroundColor: Colors.green.shade700,
-        ),
-      );
+      message = cloudConfirmed
+          ? 'Your SIM could not send texts. Alert went out via AURA Cloud; a message draft is open too.'
+          : 'Your SIM could not send the alert (check credit and signal). A message draft is open. Press send.';
+      color = cloudConfirmed ? Colors.orange : Colors.red.shade700;
     }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: color,
+        duration: const Duration(seconds: 6),
+      ),
+    );
   }
 
   Future<void> _cancel() async {
     final active = _active;
     if (active == null) return;
     _timer?.cancel();
+    unawaited(_hardwareService.clearThreatAlert());
     _incidentSyncSubscription?.cancel();
     await _locationService.stopTracking();
     _locationSubscription?.cancel();
@@ -445,9 +483,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            _optInAudioDonation
-                ? 'Alert cancelled. Threat sensitivity backed off to 95% for 15m. 3s encrypted sample contributed.'
-                : 'Alert cancelled. Threat sensitivity backed off to 95% for 15 minutes.',
+            "Glad you're safe. AURA will be extra careful for the next 15 minutes.",
           ),
           duration: const Duration(seconds: 4),
         ),
@@ -465,7 +501,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (!_entitlementService.canAddContact(_contacts.length)) {
       _showUpgradePaywall(
         reason:
-            'AURA Free tier supports at most 2 emergency contacts. Upgrade to AURA Pro or Family to add up to 5 contacts with unlimited automated cloud SMS.',
+            'The Free plan covers 2 people. Pro covers up to 5, and it\'s free to try during the beta.',
       );
     } else {
       _showAddContactDialog();
@@ -475,106 +511,99 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void _showAddContactDialog() {
     final nameController = TextEditingController();
     final phoneController = TextEditingController();
+    String? error;
 
-    showDialog(
+    showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AuraColors.surface,
-        title: const Text('Add Trusted Contact', style: TextStyle(color: Colors.white)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameController,
-              decoration: const InputDecoration(labelText: 'Contact Name'),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: phoneController,
-              decoration: const InputDecoration(labelText: 'Phone (+234...)'),
-            ),
-          ],
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => Padding(
+          padding: EdgeInsets.fromLTRB(
+              24, 20, 24, 24 + MediaQuery.of(ctx).viewInsets.bottom),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Add someone', style: AuraText.title),
+              const SizedBox(height: 6),
+              Text(
+                "They'll get a text with your location if you need help.",
+                style: AuraText.body,
+              ),
+              const SizedBox(height: 20),
+              TextField(
+                controller: nameController,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(hintText: 'Name, e.g. Mum'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: phoneController,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(hintText: 'Phone number'),
+              ),
+              if (error != null) ...[
+                const SizedBox(height: 10),
+                Text(error!, style: const TextStyle(color: AuraColors.crimson)),
+              ],
+              const SizedBox(height: 20),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 54)),
+                onPressed: () {
+                  final name = nameController.text.trim();
+                  final phone = phoneController.text.trim();
+                  if (name.isEmpty || phone.replaceAll(RegExp(r'\D'), '').length < 7) {
+                    setSheet(() => error = 'Add a name and a full phone number.');
+                    return;
+                  }
+                  setState(() {
+                    _contacts.add(TrustedContact(
+                      id: const Uuid().v4(),
+                      name: name,
+                      phone: phone,
+                    ));
+                  });
+                  OnboardingStorage.saveContacts(_contacts);
+                  Navigator.pop(ctx);
+                },
+                child: const Text('Add to my circle'),
+              ),
+            ],
+          ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (nameController.text.trim().isNotEmpty &&
-                  phoneController.text.trim().isNotEmpty) {
-                final contact = TrustedContact(
-                  id: const Uuid().v4(),
-                  name: nameController.text.trim(),
-                  phone: phoneController.text.trim(),
-                );
-                setState(() {
-                  _contacts.add(contact);
-                });
-                OnboardingStorage.saveContacts(_contacts);
-                Navigator.pop(ctx);
-              }
-            },
-            child: const Text('Save'),
-          ),
-        ],
       ),
     );
   }
 
   void _showUpgradePaywall({String? reason}) {
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AuraColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
       builder: (ctx) => SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Upgrade AURA Safety',
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close, color: Colors.white),
-                    onPressed: () => Navigator.pop(ctx),
-                  ),
-                ],
+              const Text('More protection', style: AuraText.title),
+              const SizedBox(height: 6),
+              Text(
+                reason ??
+                    'Paid plans start after the beta. Testers can try Pro free until then.',
+                style: AuraText.body,
               ),
-              if (reason != null) ...[
-                const SizedBox(height: 8),
-                Text(reason,
-                    style: const TextStyle(color: AuraColors.crimson, fontSize: 13)),
-              ],
-              const SizedBox(height: 16),
+              const SizedBox(height: 20),
               _PlanCard(
-                title: 'AURA Pro',
-                price: '₦4,000 / month (or ₦36,000 / yr)',
+                title: 'Pro',
+                price: '₦4,000 / month after beta',
                 features: const [
-                  '5 enabled emergency contacts',
-                  'Unlimited Termii cloud SMS dispatch',
-                  'Smart safety routing with 30-day crime risk decay',
-                  '45-minute transit watch timer',
-                  'Priority background persistence',
+                  'Up to 5 people in your circle',
+                  'Cloud backup texts if your SIM can\'t send (coming soon)',
+                  'Live tracking for your circle',
                 ],
-                buttonText: 'Upgrade to Pro',
+                buttonText: 'Try Pro free during beta',
                 isRecommended: true,
                 onSelect: () async {
                   await _entitlementService
@@ -585,15 +614,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
               const SizedBox(height: 12),
               _PlanCard(
-                title: 'AURA Family',
-                price: '₦13,500 / month (or ₦120,000 / yr)',
+                title: 'Family',
+                price: '₦13,500 / month after beta',
                 features: const [
-                  'Covers up to 5 linked family accounts',
-                  'All AURA Pro features for everyone',
-                  'Circle sirens (push triggers across circle phones)',
-                  'Shared family transit timers',
+                  'Everything in Pro',
+                  'Covers up to 5 family members',
+                  'Shared alerts across the family',
                 ],
-                buttonText: 'Get Family Protection',
+                buttonText: 'Try Family free during beta',
                 isRecommended: false,
                 onSelect: () async {
                   await _entitlementService
@@ -602,7 +630,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   setState(() {});
                 },
               ),
-              const SizedBox(height: 16),
             ],
           ),
         ),
@@ -670,105 +697,50 @@ class _DashboardScreenState extends State<DashboardScreen> {
       backgroundColor: AuraColors.background,
       appBar: AppBar(
         backgroundColor: AuraColors.background,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
-        leading: Padding(
-          padding: const EdgeInsets.only(left: 16),
-          child: Icon(
-            Icons.security_rounded,
-            color: _listening ? AuraColors.cyan : AuraColors.onSurfaceVariant,
-            size: 24,
-          ),
-        ),
-        title: Column(
+        titleSpacing: 20,
+        title: Row(
           children: [
+            Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: _listening
+                      ? [Colors.white, AuraColors.cyan]
+                      : [AuraColors.onSurfaceVariant, AuraColors.surfaceHighest],
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
             const Text(
               'AURA',
               style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w900,
-                fontSize: 18,
-                letterSpacing: 2.0,
-              ),
-            ),
-            const SizedBox(height: 3),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                color: AuraColors.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: (_listening ? AuraColors.cyan : Colors.grey)
-                      .withValues(alpha: 0.3),
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: _listening ? AuraColors.cyan : Colors.grey,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      _listening ? 'Active • Monitoring' : 'Standby • Paused',
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: _listening
-                            ? AuraColors.cyan
-                            : AuraColors.onSurfaceVariant,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
+                color: AuraColors.onSurface,
+                fontWeight: FontWeight.w800,
+                fontSize: 20,
+                letterSpacing: 1.5,
               ),
             ),
           ],
         ),
-        centerTitle: true,
         actions: [
           Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: InkWell(
+            padding: const EdgeInsets.only(right: 16),
+            child: Pressable(
               onTap: _showUpgradePaywall,
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AuraColors.surface,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: entitlements.tier == SubscriptionTier.free
-                        ? Colors.white12
-                        : AuraColors.cyan.withValues(alpha: 0.5),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.star_rounded,
-                      color: entitlements.tier == SubscriptionTier.free
-                          ? Colors.grey
-                          : Colors.amber,
-                      size: 16,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      entitlements.tier.name.toUpperCase(),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
+              child: StatusPill(
+                label: switch (entitlements.tier) {
+                  SubscriptionTier.free => 'Free',
+                  SubscriptionTier.pro => 'Pro',
+                  SubscriptionTier.family => 'Family',
+                },
+                color: entitlements.tier == SubscriptionTier.free
+                    ? AuraColors.onSurfaceVariant
+                    : AuraColors.amber,
+                icon: Icons.star_rounded,
               ),
             ),
           ),
@@ -787,6 +759,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 accessibilityEnabled: _accessibilityEnabled,
                 batteryOptimizationIgnored: _batteryOptimizationIgnored,
                 onToggleListening: _toggleListening,
+                contactCount: _contacts.length,
                 onInstantSos: () => _beginCountdown(IncidentKind.manualSos),
                 onOpenAccessibilitySettings: () async {
                   await _hardwareService.openAccessibilitySettings();
@@ -835,6 +808,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 },
                 onShowPrivacy: () => _showPrivacy(context),
                 onReplayOnboarding: widget.onReplayOnboarding,
+                userName: _userName,
+                onRemoveContact: (c) {
+                  setState(() => _contacts.removeWhere((x) => x.id == c.id));
+                  OnboardingStorage.saveContacts(_contacts);
+                },
               ),
             ],
           ),
@@ -849,49 +827,38 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
         ],
       ),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: AuraColors.surface.withValues(alpha: 0.95),
-          border: Border(
-            top: BorderSide(color: Colors.white.withValues(alpha: 0.08), width: 1),
-          ),
-        ),
-        child: NavigationBar(
-          selectedIndex: _currentTab,
-          onDestinationSelected: (idx) async {
-            setState(() => _currentTab = idx);
-            if (idx == 2 && _currentPosition == null) {
-              final pos = await _locationService.getCurrentPosition();
-              if (mounted && pos != null) {
-                setState(() => _currentPosition = pos);
-              }
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _currentTab,
+        onDestinationSelected: (idx) async {
+          setState(() => _currentTab = idx);
+          if (idx == 2 && _currentPosition == null) {
+            final pos = await _locationService.getCurrentPosition();
+            if (mounted && pos != null) {
+              setState(() => _currentPosition = pos);
             }
-          },
-          backgroundColor: Colors.transparent,
-          indicatorColor: AuraColors.cyan.withValues(alpha: 0.15),
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.graphic_eq_rounded, color: AuraColors.onSurfaceVariant),
-              selectedIcon: Icon(Icons.graphic_eq_rounded, color: AuraColors.cyan),
-              label: 'Monitor',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.history_rounded, color: AuraColors.onSurfaceVariant),
-              selectedIcon: Icon(Icons.history_rounded, color: AuraColors.cyan),
-              label: 'Recents',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.map_outlined, color: AuraColors.onSurfaceVariant),
-              selectedIcon: Icon(Icons.map_rounded, color: AuraColors.cyan),
-              label: 'Map',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline_rounded, color: AuraColors.onSurfaceVariant),
-              selectedIcon: Icon(Icons.person_rounded, color: AuraColors.cyan),
-              label: 'Profile',
-            ),
-          ],
-        ),
+          }
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home_rounded),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.history_rounded),
+            label: 'Activity',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.map_outlined),
+            selectedIcon: Icon(Icons.map_rounded),
+            label: 'Map',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.group_outlined),
+            selectedIcon: Icon(Icons.group_rounded),
+            label: 'Circle',
+          ),
+        ],
       ),
     );
   }
@@ -916,100 +883,46 @@ class _PlanCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AuraColors.surfaceHigh,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isRecommended ? AuraColors.cyan : Colors.white12,
-          width: isRecommended ? 1.5 : 1,
-        ),
-      ),
+    return AuraCard(
+      color: AuraColors.surfaceHigh,
+      borderColor: isRecommended ? AuraColors.cyan : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Expanded(
-                child: Text(
-                  title,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
-                ),
-              ),
-              if (isRecommended) ...[
-                const SizedBox(width: 8),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: AuraColors.cyan,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: const Text(
-                    'POPULAR',
-                    style: TextStyle(
-                      color: AuraColors.background,
-                      fontSize: 9,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-              ],
+              Expanded(child: Text(title, style: AuraText.title)),
+              if (isRecommended)
+                const StatusPill(label: 'Popular', color: AuraColors.cyan, icon: Icons.star_rounded),
             ],
           ),
           const SizedBox(height: 4),
-          Text(
-            price,
-            style: const TextStyle(
-              color: AuraColors.cyan,
-              fontWeight: FontWeight.w700,
-              fontSize: 13,
-            ),
-          ),
+          Text(price, style: AuraText.label.copyWith(color: AuraColors.cyan)),
           const SizedBox(height: 12),
           for (final f in features)
             Padding(
-              padding: const EdgeInsets.only(bottom: 6),
+              padding: const EdgeInsets.only(bottom: 8),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.check_circle_rounded,
-                      size: 14, color: AuraColors.cyan),
-                  const SizedBox(width: 8),
+                  const Icon(Icons.check_circle_rounded, size: 18, color: AuraColors.mint),
+                  const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
-                      f,
-                      style: const TextStyle(
-                        color: AuraColors.onSurfaceVariant,
-                        fontSize: 12,
-                      ),
-                    ),
+                    child: Text(f,
+                        style: const TextStyle(color: AuraColors.onSurface, fontSize: 14, height: 1.35)),
                   ),
                 ],
               ),
             ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: onSelect,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(double.infinity, 48),
-                padding:
-                    const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
-                backgroundColor:
-                    isRecommended ? AuraColors.cyan : AuraColors.surface,
-                foregroundColor:
-                    isRecommended ? AuraColors.background : Colors.white,
-              ),
-              child: Text(buttonText, textAlign: TextAlign.center),
+          const SizedBox(height: 8),
+          FilledButton(
+            onPressed: onSelect,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(double.infinity, 50),
+              backgroundColor: isRecommended ? AuraColors.cyan : AuraColors.surfaceHighest,
+              foregroundColor: isRecommended ? AuraColors.background : AuraColors.onSurface,
             ),
+            child: Text(buttonText, textAlign: TextAlign.center),
           ),
         ],
       ),
@@ -1017,17 +930,40 @@ class _PlanCard extends StatelessWidget {
   }
 }
 
-void _showPrivacy(BuildContext context) => showAboutDialog(
+void _showPrivacy(BuildContext context) => showModalBottomSheet<void>(
       context: context,
-      applicationName: 'AURA Privacy Architecture',
-      applicationVersion: 'v1.0.0 (Protective Intelligence)',
-      children: const [
-        Text(
-          '1. Microphone stream is analyzed exclusively on-device in volatile RAM; ambient audio is never uploaded or saved.\n'
-          '2. High-precision GPS is shared with emergency contacts only during active threat dispatches.\n'
-          '3. Offline resilience ensures emergency SMS alerting functions even without cellular data.\n'
-          '4. Audio donation is strictly opt-in, encrypted, and isolated to 3-second false-alarm calibration samples.',
-          style: TextStyle(fontSize: 12, height: 1.5),
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: const [
+              Text('Your privacy', style: AuraText.title),
+              SizedBox(height: 16),
+              AuraRow(
+                leading: IconBubble(icon: Icons.mic_off_rounded, color: AuraColors.cyan),
+                title: 'Nothing is recorded',
+                subtitle: 'AURA listens on your phone, about one second at a time, and keeps nothing.',
+              ),
+              AuraRow(
+                leading: IconBubble(icon: Icons.cloud_off_rounded, color: AuraColors.cyan),
+                title: 'No audio leaves your phone',
+                subtitle: 'Sounds are checked on the device. No audio is uploaded.',
+              ),
+              AuraRow(
+                leading: IconBubble(icon: Icons.place_rounded, color: AuraColors.cyan),
+                title: 'Location only in an alert',
+                subtitle: 'Your circle gets your location only when an alert is sent.',
+              ),
+              AuraRow(
+                leading: IconBubble(icon: Icons.sms_rounded, color: AuraColors.cyan),
+                title: 'Works without internet',
+                subtitle: 'Alerts go out as normal texts from your own SIM.',
+              ),
+            ],
+          ),
         ),
-      ],
+      ),
     );

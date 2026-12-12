@@ -122,7 +122,7 @@ class _Screen5DrillState extends State<Screen5Drill>
                   SizedBox(width: 6),
                   Flexible(
                     child: Text(
-                      'DRILL MODE — REAL SMS STRICTLY BYPASSED',
+                      'Practice only · no texts are sent',
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: Colors.amber,
@@ -139,7 +139,20 @@ class _Screen5DrillState extends State<Screen5Drill>
             const SizedBox(height: 16),
 
             Expanded(
-              child: _isDisarmed ? _buildSuccessView() : _buildActiveDrillView(),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 350),
+                transitionBuilder: (child, anim) => FadeTransition(
+                  opacity: anim,
+                  child: ScaleTransition(
+                    scale: Tween(begin: 0.96, end: 1.0).animate(anim),
+                    child: child,
+                  ),
+                ),
+                child: KeyedSubtree(
+                  key: ValueKey(_isDisarmed),
+                  child: _isDisarmed ? _buildSuccessView() : _buildActiveDrillView(),
+                ),
+              ),
             ),
 
             // Bottom CTA
@@ -160,7 +173,7 @@ class _Screen5DrillState extends State<Screen5Drill>
                     shadowColor: AuraColors.cyan.withValues(alpha: 0.4),
                   ),
                   child: const Text(
-                    'PROCEED TO MEMBERSHIP PLANS',
+                    'Continue',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
@@ -192,7 +205,7 @@ class _Screen5DrillState extends State<Screen5Drill>
             SizedBox(width: 8),
             Flexible(
               child: Text(
-                'SIMULATED THREAT DRILL',
+                'Practice alert',
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: AuraColors.crimson,
@@ -213,7 +226,7 @@ class _Screen5DrillState extends State<Screen5Drill>
             border: Border.all(color: AuraColors.crimson.withValues(alpha: 0.5)),
           ),
           child: const Text(
-            'GUNSHOT SIGNATURE DETECTED (91% MATCH)',
+            'Pretend AURA heard a gunshot',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: Colors.white,
@@ -272,7 +285,7 @@ class _Screen5DrillState extends State<Screen5Drill>
         ),
         const SizedBox(height: 6),
         const Text(
-          'Emergency SMS dispatch simulation in progress...',
+          'In a real alert, your circle is texted when this reaches 0.',
           textAlign: TextAlign.center,
           style: TextStyle(
             color: AuraColors.onSurfaceVariant,
@@ -338,7 +351,7 @@ class _Screen5DrillState extends State<Screen5Drill>
                       SizedBox(width: 8),
                       Flexible(
                         child: Text(
-                          'HOLD 2 SECONDS TO DISARM',
+                          'Hold to cancel',
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: Colors.white,
@@ -358,7 +371,7 @@ class _Screen5DrillState extends State<Screen5Drill>
 
         const SizedBox(height: 12),
         const Text(
-          'Hold down to disarm and prevent false alarms.',
+          "Press and hold for 2 seconds to say you're safe.",
           style: TextStyle(
             color: AuraColors.onSurfaceVariant,
             fontSize: 11,
@@ -396,7 +409,7 @@ class _Screen5DrillState extends State<Screen5Drill>
             ),
             const SizedBox(height: 24),
             const Text(
-              'Drill Disarmed Successfully!',
+              'Nicely done!',
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: Colors.white,
@@ -409,7 +422,7 @@ class _Screen5DrillState extends State<Screen5Drill>
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 20),
               child: Text(
-                'You successfully practiced canceling an alert.\nIn a real emergency, you can also press Volume Down on your phone rocker to disarm immediately.',
+                "That's how you cancel a false alarm. You can also press Volume Down.",
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: AuraColors.onSurfaceVariant,

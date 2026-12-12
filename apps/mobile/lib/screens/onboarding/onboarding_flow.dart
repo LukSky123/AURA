@@ -86,7 +86,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         title: Column(
           children: [
             Text(
-              'STEP ${_currentPage + 1} OF 6',
+              'Step ${_currentPage + 1} of 6',
               style: const TextStyle(
                 color: AuraColors.cyan,
                 fontSize: 11,

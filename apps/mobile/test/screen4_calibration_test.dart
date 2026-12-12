@@ -36,8 +36,8 @@ void main() {
     await tester.pump();
 
     expect(detector.initCalls, 1);
-    expect(find.text('Microphone Calibrated'), findsOneWidget);
-    await tester.tap(find.text('CONTINUE TO THREAT DRILL'));
+    expect(find.text('Microphone ready'), findsOneWidget);
+    await tester.tap(find.text('Try a practice alert'));
     expect(next, 1);
   });
 
@@ -53,11 +53,11 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    expect(find.text('Calibration Failed'), findsOneWidget);
+    expect(find.text("Couldn't set up listening"), findsOneWidget);
     expect(find.textContaining('Unable to create interpreter'), findsOneWidget);
-    expect(find.text('RETRY CALIBRATION'), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
 
-    await tester.tap(find.text('RETRY CALIBRATION'));
+    await tester.tap(find.text('Try again'));
     await tester.pump();
     await tester.pump();
     expect(detector.initCalls, 2);

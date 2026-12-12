@@ -150,7 +150,7 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                     const SizedBox(height: 20),
                     const Center(
                       child: Text(
-                        'Emergency Circle Setup',
+                        'Who should we text?',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: Colors.white,
@@ -163,7 +163,7 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                     const SizedBox(height: 8),
                     const Center(
                       child: Text(
-                        'AURA automatically dispatches your live GPS coordinates to these contacts when threat acoustics are detected.',
+                        'If AURA hears danger, these people get a text with your location.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: AuraColors.onSurfaceVariant,
@@ -197,7 +197,7 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                               SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  'Your Name / Identity',
+                                  'Your name',
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     color: Colors.white,
@@ -210,7 +210,7 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                           ),
                           const SizedBox(height: 4),
                           const Text(
-                            'Used in emergency SMS so your contacts immediately know who needs help.',
+                            'So they know the text is about you.',
                             style: TextStyle(
                               color: AuraColors.onSurfaceVariant,
                               fontSize: 11,
@@ -224,7 +224,7 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                               fontSize: 13,
                             ),
                             decoration: InputDecoration(
-                              hintText: 'Enter your name (e.g. Alex, Kulu)',
+                              hintText: 'e.g. Angela',
                               hintStyle: const TextStyle(
                                 color: Colors.white30,
                                 fontSize: 12,
@@ -252,12 +252,12 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                       decoration: BoxDecoration(
                         color: canProceed
                             ? AuraColors.cyan.withValues(alpha: 0.08)
-                            : AuraColors.crimson.withValues(alpha: 0.12),
+                            : AuraColors.amber.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
                           color: canProceed
                               ? AuraColors.cyan.withValues(alpha: 0.3)
-                              : AuraColors.crimson.withValues(alpha: 0.4),
+                              : AuraColors.amber.withValues(alpha: 0.4),
                         ),
                       ),
                       child: Row(
@@ -265,22 +265,22 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                           Icon(
                             canProceed
                                 ? Icons.check_circle_outline
-                                : Icons.error_outline_rounded,
+                                : Icons.info_outline_rounded,
                             color: canProceed
                                 ? AuraColors.cyan
-                                : AuraColors.crimson,
+                                : AuraColors.amber,
                             size: 18,
                           ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               canProceed
-                                  ? 'Circle active: ${_contacts.length} of 2 contacts configured (Free tier).'
-                                  : 'Required: You must add at least 1 emergency contact to activate protection.',
+                                  ? '${_contacts.length} of 2 people added'
+                                  : 'Add at least one person to continue.',
                               style: TextStyle(
                                 color: canProceed
                                     ? AuraColors.cyan
-                                    : AuraColors.crimson,
+                                    : AuraColors.amber,
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -295,7 +295,7 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                     // Existing Contacts List
                     if (_contacts.isNotEmpty) ...[
                       const Text(
-                        'Configured Contacts',
+                        'Your circle',
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: 14,
@@ -395,7 +395,7 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const Text(
-                              'Add Emergency Contact',
+                              'Add someone',
                               style: TextStyle(
                                 color: Colors.white,
                                 fontSize: 13,
@@ -413,7 +413,7 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                                   color: AuraColors.cyan,
                                 ),
                                 label: const Text(
-                                  'CHOOSE FROM PHONE CONTACTS',
+                                  'Pick from contacts',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     fontSize: 12,
@@ -453,7 +453,7 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                                     horizontal: 10,
                                   ),
                                   child: Text(
-                                    'OR TYPE MANUALLY',
+                                    'or type it in',
                                     style: TextStyle(
                                       color: AuraColors.onSurfaceVariant
                                           .withValues(alpha: 0.7),
@@ -475,7 +475,7 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                                 fontSize: 13,
                               ),
                               decoration: InputDecoration(
-                                hintText: 'Contact Name (e.g. Mum, Sister)',
+                                hintText: 'Name, e.g. Mum',
                                 hintStyle: const TextStyle(
                                   color: AuraColors.onSurfaceVariant,
                                   fontSize: 12,
@@ -501,7 +501,7 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                                 fontSize: 13,
                               ),
                               decoration: InputDecoration(
-                                hintText: 'Phone Number (+234...)',
+                                hintText: 'Phone number',
                                 hintStyle: const TextStyle(
                                   color: AuraColors.onSurfaceVariant,
                                   fontSize: 12,
@@ -525,7 +525,7 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                                 onPressed: _addContact,
                                 icon: const Icon(Icons.add_rounded, size: 18),
                                 label: const Text(
-                                  'ADD TO EMERGENCY CIRCLE',
+                                  'Add to my circle',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     fontSize: 12,
@@ -576,7 +576,7 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: const [
                                   Text(
-                                    'AURA Pro Supports 5 Contacts',
+                                    'Want to add more people?',
                                     style: TextStyle(
                                       color: Colors.white,
                                       fontWeight: FontWeight.w700,
@@ -585,7 +585,7 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                                   ),
                                   SizedBox(height: 2),
                                   Text(
-                                    'Upgrade to Pro at the end of onboarding for unlimited cloud SMS and family sirens.',
+                                    'Pro covers up to 5 people, and it is free to try during the beta.',
                                     style: TextStyle(
                                       color: AuraColors.onSurfaceVariant,
                                       fontSize: 11,
@@ -629,7 +629,7 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
                   ),
                 ),
                 child: const Text(
-                  'CONTINUE',
+                  'Continue',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontWeight: FontWeight.w800,

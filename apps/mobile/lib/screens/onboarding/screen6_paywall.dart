@@ -32,7 +32,7 @@ class _Screen6PaywallState extends State<Screen6Paywall> {
                     const Icon(Icons.verified_user_rounded, color: AuraColors.cyan, size: 44),
                     const SizedBox(height: 12),
                     const Text(
-                      'Choose Your Protection',
+                      'Pick a plan',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: Colors.white,
@@ -43,7 +43,7 @@ class _Screen6PaywallState extends State<Screen6Paywall> {
                     ),
                     const SizedBox(height: 6),
                     const Text(
-                      'Protect yourself and your loved ones with autonomous acoustic safety.',
+                      'Everything is free during the beta.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: AuraColors.onSurfaceVariant,
@@ -55,14 +55,14 @@ class _Screen6PaywallState extends State<Screen6Paywall> {
 
                     // Plan 1: Free
                     _OnboardingPlanCard(
-                      title: 'AURA Free',
-                      price: '₦0 / month',
+                      title: 'Free',
+                      price: '₦0 forever',
                       isSelected: _selectedTier == SubscriptionTier.free,
                       onTap: () => setState(() => _selectedTier = SubscriptionTier.free),
                       features: const [
                         '2 trusted emergency contacts',
-                        'On-device TFLite acoustic detection',
-                        'Direct device carrier SIM SMS fallback',
+                        'Danger detection on your phone',
+                        'Texts from your own SIM',
                         '2 monthly cloud SMS credits',
                       ],
                     ),
@@ -70,32 +70,32 @@ class _Screen6PaywallState extends State<Screen6Paywall> {
 
                     // Plan 2: Pro (Recommended)
                     _OnboardingPlanCard(
-                      title: 'AURA Pro',
-                      price: '₦4,000 / month (or ₦36,000 / yr)',
+                      title: 'Pro',
+                      price: '₦4,000 / month after beta',
                       isRecommended: true,
                       isSelected: _selectedTier == SubscriptionTier.pro,
                       onTap: () => setState(() => _selectedTier = SubscriptionTier.pro),
                       features: const [
                         '5 enabled emergency contacts',
-                        'Unlimited Termii automated cloud SMS',
-                        'Live responder map tracking',
-                        'Smart transit watch timer (45m)',
-                        'Priority background listener persistence',
+                        'Up to 5 people in your circle',
+                        'Live tracking for your circle',
+                        'Cloud backup texts (coming soon)',
+                        'Free to try during the beta',
                       ],
                     ),
                     const SizedBox(height: 12),
 
                     // Plan 3: Family
                     _OnboardingPlanCard(
-                      title: 'AURA Family Circle',
-                      price: '₦13,500 / month',
+                      title: 'Family',
+                      price: '₦13,500 / month after beta',
                       isSelected: _selectedTier == SubscriptionTier.family,
                       onTap: () => setState(() => _selectedTier = SubscriptionTier.family),
                       features: const [
-                        'Up to 5 linked family member accounts',
-                        'All Pro features for each family member',
-                        'Circle sirens across circle phones',
-                        'Shared family transit watch',
+                        'Covers up to 5 family members',
+                        'Everything in Pro for everyone',
+                        'Shared alerts across the family',
+                        'Free to try during the beta',
                       ],
                     ),
                     const SizedBox(height: 16),
@@ -124,8 +124,8 @@ class _Screen6PaywallState extends State<Screen6Paywall> {
                     ),
                     child: Text(
                       _selectedTier == SubscriptionTier.free
-                          ? 'CONTINUE WITH FREE TIER'
-                          : 'SUBSCRIBE VIA PAYSTACK',
+                          ? 'Start with Free'
+                          : 'Try it free during beta',
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         fontWeight: FontWeight.w800,
@@ -143,7 +143,7 @@ class _Screen6PaywallState extends State<Screen6Paywall> {
                     padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
                   ),
                   child: const Text(
-                    'Skip for now (Continue with Free Tier)',
+                    'Skip for now',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: AuraColors.onSurfaceVariant,
@@ -232,7 +232,7 @@ class _OnboardingPlanCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: const Text(
-                      'POPULAR',
+                      'Popular',
                       style: TextStyle(
                         color: AuraColors.background,
                         fontSize: 9,
