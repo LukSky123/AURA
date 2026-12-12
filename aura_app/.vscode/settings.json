@@ -1,5 +1,0 @@
-{
-    "php.format.rules.declParametersNewLineAfterLeftParen": true,
-    "editor.experimentalGpuAcceleration": "on",
-    "java.configuration.updateBuildConfiguration": "interactive"
-}
