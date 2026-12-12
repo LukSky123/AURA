@@ -10,6 +10,7 @@ class IncidentDispatchResult {
     this.fallbackTargets = const [],
     this.notifiedContactsCount = 0,
     this.isQueuedOffline = false,
+    this.cloudSmsSentCount = 0,
   });
 
   final Incident incident;
@@ -17,6 +18,9 @@ class IncidentDispatchResult {
   final List<FallbackSmsTarget> fallbackTargets;
   final int notifiedContactsCount;
   final bool isQueuedOffline;
+
+  /// Number of contacts the server confirmed it texted via Termii.
+  final int cloudSmsSentCount;
 }
 
 class IncidentSyncUpdate {
@@ -167,7 +171,10 @@ class SupabaseIncidentRepository implements IncidentRepository {
       if (response.status >= 200 && response.status < 300) {
         final data = response.data is Map ? response.data as Map : {};
         final modeStr = data['sms_dispatch_mode'] as String?;
-        final isCloud = modeStr == 'cloud_termii';
+        final cloudSent =
+            (data['cloud_sms_sent_count'] as num?)?.toInt() ?? 0;
+        // Only trust cloud mode when the server confirms real sends.
+        final isCloud = modeStr == 'cloud_termii' && cloudSent > 0;
         final count = (data['notified_contacts_count'] as num?)?.toInt() ?? 0;
 
         List<FallbackSmsTarget> targets = [];
@@ -192,6 +199,7 @@ class SupabaseIncidentRepository implements IncidentRepository {
           fallbackTargets: targets.isNotEmpty ? targets : incident.fallbackTargets,
           notifiedContactsCount: count,
           isQueuedOffline: false,
+          cloudSmsSentCount: isCloud ? cloudSent : 0,
         );
       } else {
         throw StateError('Edge function returned status ${response.status}: ${response.data}');
@@ -476,9 +484,8 @@ class DeferredIncidentRepository implements IncidentRepository {
   Future<IncidentDispatchResult> dispatch(Incident incident) async {
     return IncidentDispatchResult(
       incident: incident.copyWith(status: IncidentStatus.dispatched),
-      mode: incident.smsDispatchMode ?? SmsDispatchMode.cloudTermii,
+      mode: incident.smsDispatchMode ?? SmsDispatchMode.fallbackToLocalSim,
       fallbackTargets: incident.fallbackTargets,
-      notifiedContactsCount: 2,
     );
   }
 

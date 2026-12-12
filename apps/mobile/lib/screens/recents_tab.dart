@@ -1,216 +1,201 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
 import '../domain.dart';
 import '../theme/aura_theme.dart';
+import '../widgets/aura_ui.dart';
 
+/// Activity: everything AURA heard and what happened next, grouped by day.
 class RecentsTab extends StatelessWidget {
-  const RecentsTab({
-    super.key,
-    required this.history,
-  });
+  const RecentsTab({super.key, required this.history, this.now});
 
   final List<Incident> history;
 
+  /// Override for tests.
+  final DateTime? now;
+
   @override
   Widget build(BuildContext context) {
-    if (history.isEmpty) {
-      return SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 90,
-                  height: 90,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: AuraColors.surface,
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-                  ),
-                  child: const Icon(
-                    Icons.verified_user_outlined,
-                    size: 44,
-                    color: AuraColors.cyan,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                const Text(
-                  'No Incidents Detected',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Acoustic threats and manual SOS triggers will appear here in chronological order.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: AuraColors.onSurfaceVariant,
-                    fontSize: 13,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
+    if (history.isEmpty) return const _EmptyActivity();
+
+    final today = _day(now ?? DateTime.now());
+    final groups = <String, List<Incident>>{};
+    for (final item in history) {
+      final d = _day(item.createdAt.toLocal());
+      final diff = today.difference(d).inDays;
+      final label = diff == 0
+          ? 'Today'
+          : diff == 1
+              ? 'Yesterday'
+              : '${_months[d.month - 1]} ${d.day}';
+      groups.putIfAbsent(label, () => []).add(item);
     }
 
-    return SafeArea(
-      child: ListView.separated(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-      itemCount: history.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 12),
-      itemBuilder: (context, index) {
-        final item = history[index];
-        final bool isCancelled = item.status == IncidentStatus.cancelled;
-        final Color accent = isCancelled
-            ? AuraColors.cyan
-            : switch (item.kind) {
-                IncidentKind.gunshot => AuraColors.crimson,
-                IncidentKind.explosion => AuraColors.crimson,
-                IncidentKind.glassBreak => Colors.orangeAccent,
-                _ => AuraColors.crimson,
-              };
-
-        final String title = isCancelled
-            ? 'False Alarm Dismissed'
-            : switch (item.kind) {
-                IncidentKind.gunshot => 'Gunshot Detected',
-                IncidentKind.explosion => 'Explosion Signature',
-                IncidentKind.glassBreak => 'Glass Breakage',
-                IncidentKind.collision => 'Collision Impact',
-                IncidentKind.manualSos => 'Manual SOS Duress',
-              };
-
-        return Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: AuraColors.surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: accent.withValues(alpha: 0.25)),
+    final children = <Widget>[
+      const Padding(
+        padding: EdgeInsets.fromLTRB(4, 8, 4, 0),
+        child: Text('Activity', style: AuraText.display),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+        child: Text(
+          'What AURA heard, and what happened next.',
+          style: AuraText.body,
+        ),
+      ),
+    ];
+    var i = 0;
+    for (final entry in groups.entries) {
+      children.add(SectionLabel(entry.key));
+      for (final item in entry.value) {
+        children.add(Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: FadeSlideIn(
+            delay: Duration(milliseconds: 40 * (i++).clamp(0, 8)),
+            child: _ActivityCard(item: item),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: accent.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: accent.withValues(alpha: 0.4)),
-                          ),
-                          child: Text(
-                            item.kind.name.toUpperCase(),
-                            style: TextStyle(
-                              color: accent,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.8,
-                            ),
-                          ),
-                        ),
-                        if (item.confidence != null)
-                          Text(
-                            '${(item.confidence! * 100).round()}% Confidence',
-                            style: const TextStyle(
-                              color: AuraColors.onSurfaceVariant,
-                              fontSize: 11,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${item.createdAt.hour.toString().padLeft(2, '0')}:${item.createdAt.minute.toString().padLeft(2, '0')}',
-                    style: const TextStyle(
-                      color: AuraColors.onSurfaceVariant,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                title,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 12,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        item.smsDispatchMode == SmsDispatchMode.cloudTermii
-                            ? Icons.cloud_done_rounded
-                            : Icons.sim_card_rounded,
-                        size: 14,
-                        color: AuraColors.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 4),
-                      Flexible(
-                        child: Text(
-                          item.smsDispatchMode == SmsDispatchMode.cloudTermii
-                              ? 'Cloud Termii SMS'
-                              : 'Local Carrier SIM SMS',
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AuraColors.onSurfaceVariant,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (item.latitude != null && item.longitude != null)
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.location_on_outlined, size: 14, color: AuraColors.cyan),
-                        const SizedBox(width: 2),
-                        Flexible(
-                          child: Text(
-                            '${item.latitude!.toStringAsFixed(3)}, ${item.longitude!.toStringAsFixed(3)}',
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AuraColors.cyan,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
-    ),
+        ));
+      }
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+      children: children,
     );
   }
+
+  static DateTime _day(DateTime t) => DateTime(t.year, t.month, t.day);
+}
+
+const _months = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+class _ActivityCard extends StatelessWidget {
+  const _ActivityCard({required this.item});
+
+  final Incident item;
+
+  @override
+  Widget build(BuildContext context) {
+    final (String outcome, Color color, IconData icon) = switch (item.status) {
+      IncidentStatus.cancelled => (
+          'You said you were safe',
+          AuraColors.mint,
+          Icons.check_circle_rounded,
+        ),
+      IncidentStatus.countdown => (
+          'Waiting for you to respond',
+          AuraColors.amber,
+          Icons.timer_rounded,
+        ),
+      _ => (
+          switch (item.smsDispatchMode) {
+            SmsDispatchMode.cloudTermii => 'Your circle was alerted by AURA Cloud',
+            SmsDispatchMode.fallbackToLocalSim => 'Your circle was texted from your phone',
+            null => 'Your circle was alerted',
+          },
+          AuraColors.crimson,
+          Icons.send_rounded,
+        ),
+    };
+    final hasLocation = item.latitude != null && item.longitude != null;
+
+    return AuraCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              IconBubble(icon: soundIcon(item.kind), color: color),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(soundName(item.kind), style: AuraText.heading),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        Icon(icon, size: 14, color: color),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                            outcome,
+                            style: AuraText.label.copyWith(color: color),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(formatLocalTime(item.createdAt), style: AuraText.label),
+            ],
+          ),
+          if (hasLocation) ...[
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => launchUrl(
+                  Uri.parse(
+                    'https://maps.google.com/?q=${item.latitude},${item.longitude}',
+                  ),
+                  mode: LaunchMode.externalApplication,
+                ),
+                icon: const Icon(Icons.place_rounded, size: 18),
+                label: const Text('See where on a map'),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(0, 40),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyActivity extends StatelessWidget {
+  const _EmptyActivity();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const AuraOrb(
+              mood: OrbMood.done,
+              size: 140,
+              child: Icon(Icons.check_rounded, color: Colors.white, size: 40),
+            ),
+            const SizedBox(height: 20),
+            const Text('All quiet', style: AuraText.title),
+            const SizedBox(height: 8),
+            Text(
+              "When AURA hears something, it shows up here with what happened next.",
+              textAlign: TextAlign.center,
+              style: AuraText.body,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "9:41 PM" in the phone's local time.
+String formatLocalTime(DateTime createdAt) {
+  final t = createdAt.toLocal();
+  final h = t.hour % 12 == 0 ? 12 : t.hour % 12;
+  final m = t.minute.toString().padLeft(2, '0');
+  return '$h:$m ${t.hour < 12 ? 'AM' : 'PM'}';
 }

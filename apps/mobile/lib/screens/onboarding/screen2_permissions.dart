@@ -124,7 +124,7 @@ class _Screen2PermissionsState extends State<Screen2Permissions>
                     ),
                     const SizedBox(height: 20),
                     const Text(
-                      'System Protection Priming',
+                      'A few permissions',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: Colors.white,
@@ -135,7 +135,7 @@ class _Screen2PermissionsState extends State<Screen2Permissions>
                     ),
                     const SizedBox(height: 8),
                     const Text(
-                      'AURA requires device permissions to listen for danger sounds and dispatch alerts without internet.',
+                      'AURA needs these to hear danger and text your circle, even without internet.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: AuraColors.onSurfaceVariant,
@@ -148,9 +148,9 @@ class _Screen2PermissionsState extends State<Screen2Permissions>
                     // 1. Microphone
                     _PermissionCard(
                       icon: Icons.mic_rounded,
-                      title: 'Microphone (Acoustic AI)',
+                      title: 'Microphone',
                       subtitle:
-                          'Scans 16 kHz audio locally in RAM for gunshot, explosion, and glass break signatures.',
+                          'To listen for danger. Nothing is recorded.',
                       isGranted: _micGranted,
                       onGrant: _requestMic,
                       isRequired: true,
@@ -160,9 +160,9 @@ class _Screen2PermissionsState extends State<Screen2Permissions>
                     // 2. Location
                     _PermissionCard(
                       icon: Icons.location_on_rounded,
-                      title: 'Emergency Location',
+                      title: 'Location',
                       subtitle:
-                          'Attaches precise GPS coordinates to the distress SMS sent to your trusted contacts.',
+                          'So your circle knows where you are.',
                       isGranted: _locationGranted,
                       onGrant: _requestLocation,
                       isRequired: true,
@@ -172,9 +172,9 @@ class _Screen2PermissionsState extends State<Screen2Permissions>
                     // 3. SMS
                     _PermissionCard(
                       icon: Icons.sms_rounded,
-                      title: 'Direct SIM SMS Fallback',
+                      title: 'Text messages',
                       subtitle:
-                          'Autonomously fires carrier SMS directly from your device if cellular data is offline.',
+                          'To text your circle from your SIM, no internet needed.',
                       isGranted: _smsGranted,
                       onGrant: _requestSms,
                       isRequired: false,
@@ -184,9 +184,9 @@ class _Screen2PermissionsState extends State<Screen2Permissions>
                     // 4. Battery Optimization
                     _PermissionCard(
                       icon: Icons.battery_charging_full_rounded,
-                      title: 'Battery Whitelist',
+                      title: 'Keep AURA running',
                       subtitle:
-                          'Prevents Android from freezing background acoustic listening when the phone is locked.',
+                          "So your phone doesn't pause AURA when it's locked.",
                       isGranted: _batteryIgnored,
                       onGrant: _requestBattery,
                       isRequired: false,
@@ -210,7 +210,7 @@ class _Screen2PermissionsState extends State<Screen2Permissions>
                         color: AuraColors.cyan,
                       ),
                       label: const Text(
-                        'GRANT ALL PERMISSIONS',
+                        'Allow all',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: AuraColors.cyan,
@@ -255,7 +255,7 @@ class _Screen2PermissionsState extends State<Screen2Permissions>
                       ),
                     ),
                     child: const Text(
-                      'CONTINUE',
+                      'Continue',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
@@ -351,7 +351,7 @@ class _PermissionCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: const Text(
-                          'REQUIRED',
+                          'Needed',
                           style: TextStyle(
                             color: AuraColors.crimson,
                             fontSize: 8,

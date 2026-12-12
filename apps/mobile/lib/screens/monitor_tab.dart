@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
-import '../theme/aura_theme.dart';
-import '../widgets/radar_visualizer.dart';
 
+import '../theme/aura_theme.dart';
+import '../widgets/aura_ui.dart';
+
+/// Home: one big orb that says whether AURA is protecting you.
 class MonitorTab extends StatelessWidget {
   const MonitorTab({
     super.key,
@@ -13,6 +15,7 @@ class MonitorTab extends StatelessWidget {
     required this.onInstantSos,
     required this.onOpenAccessibilitySettings,
     required this.onRequestIgnoreBattery,
+    this.contactCount,
   });
 
   final bool isListening;
@@ -23,260 +26,159 @@ class MonitorTab extends StatelessWidget {
   final VoidCallback onInstantSos;
   final VoidCallback onOpenAccessibilitySettings;
   final VoidCallback onRequestIgnoreBattery;
+  final int? contactCount;
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-        child: Column(
-          children: [
-            // Readiness Warning Banner (if hardware accessibility or battery whitelist are missing)
-            if (!accessibilityEnabled || !batteryOptimizationIgnored) ...[
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.orange.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: Colors.orange.withValues(alpha: 0.3),
-                  ),
+    final setupLeft =
+        (accessibilityEnabled ? 0 : 1) + (batteryOptimizationIgnored ? 0 : 1);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final orbSize = (constraints.maxWidth * 0.68).clamp(190.0, 280.0);
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+          child: Column(
+            children: [
+              const SizedBox(height: 8),
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 300),
+                child: Text(
+                  isListening ? "You're protected" : 'Protection is paused',
+                  key: ValueKey(isListening),
+                  textAlign: TextAlign.center,
+                  style: AuraText.display,
                 ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                isListening
+                    ? 'AURA is listening for gunshots, breaking glass and explosions. Nothing is recorded.'
+                    : 'Tap the circle to start listening.',
+                textAlign: TextAlign.center,
+                style: AuraText.body,
+              ),
+              const SizedBox(height: 20),
+              AuraOrb(
+                mood: isListening ? OrbMood.listening : OrbMood.paused,
+                size: orbSize,
+                onTap: onToggleListening,
+                semanticLabel:
+                    isListening ? 'Pause protection' : 'Start protection',
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Row(
-                      children: const [
-                        Icon(
-                          Icons.info_outline_rounded,
-                          color: Colors.orange,
-                          size: 20,
-                        ),
-                        SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Device Setup Recommended',
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: Colors.orange,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ),
-                      ],
+                    Icon(
+                      isListening ? Icons.hearing_rounded : Icons.play_arrow_rounded,
+                      color: Colors.white,
+                      size: orbSize * 0.2,
                     ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'To enable covert double-press Volume Up panic alerts when locked, enable the AURA Accessibility Service.',
-                      style: TextStyle(
-                        color: AuraColors.onSurfaceVariant,
-                        fontSize: 11,
+                    const SizedBox(height: 4),
+                    Text(
+                      isListening ? 'Tap to pause' : 'Tap to start',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        if (!accessibilityEnabled)
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: onOpenAccessibilitySettings,
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: Colors.orange,
-                                side: const BorderSide(color: Colors.orange),
-                                minimumSize: const Size(0, 44),
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 12,
-                                  horizontal: 8,
-                                ),
-                              ),
-                              child: const Text(
-                                'Enable Volume SOS',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(fontSize: 11),
-                              ),
-                            ),
-                          ),
-                        if (!accessibilityEnabled &&
-                            !batteryOptimizationIgnored)
-                          const SizedBox(width: 8),
-                        if (!batteryOptimizationIgnored)
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: onRequestIgnoreBattery,
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: Colors.orange,
-                                side: const BorderSide(color: Colors.orange),
-                                minimumSize: const Size(0, 44),
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 12,
-                                  horizontal: 8,
-                                ),
-                              ),
-                              child: const Text(
-                                'Whitelist Battery',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(fontSize: 11),
-                              ),
-                            ),
-                          ),
-                      ],
                     ),
                   ],
                 ),
               ),
               const SizedBox(height: 16),
-            ],
-
-            const SizedBox(height: 10),
-
-            // Central Animated Radar Visualizer
-            RadarVisualizer(
-              isListening: isListening,
-              onToggle: onToggleListening,
-              statusText: isDynamicBackoffActive
-                  ? 'Backoff Active: Scanning with 95% threshold (15m)'
-                  : 'Acoustic Aura Active: Scanning 16 kHz ambient window',
-            ),
-
-            const SizedBox(height: 28),
-
-            // Threat Detection Telemetry Card
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AuraColors.surface,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-              ),
-              child: Column(
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Row(
-                          children: [
-                            Icon(
-                              isListening
-                                  ? Icons.sensors_rounded
-                                  : Icons.sensors_off_rounded,
-                              color: isListening
-                                  ? AuraColors.cyan
-                                  : AuraColors.onSurfaceVariant,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 8),
-                            const Flexible(
-                              child: Text(
-                                'Acoustic Neural Engine',
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: (isListening ? AuraColors.cyan : Colors.grey)
-                              .withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          isListening ? 'LIVE' : 'STANDBY',
-                          style: TextStyle(
-                            color: isListening ? AuraColors.cyan : Colors.grey,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ],
+                  StatusPill(
+                    label: isListening ? 'Listening' : 'Paused',
+                    color: isListening ? AuraColors.cyan : AuraColors.outline,
+                    pulse: isListening,
                   ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _TelemetryMetric(
-                          label: 'Model Architecture',
-                          value: 'YAMNet 4-Class',
-                          subtext: 'Quantized INT8',
-                        ),
-                      ),
-                      Container(width: 1, height: 36, color: Colors.white12),
-                      Expanded(
-                        child: _TelemetryMetric(
-                          label: 'Sensitivity Barrier',
-                          value: isDynamicBackoffActive ? '95%' : '80%',
-                          subtext: isDynamicBackoffActive
-                              ? 'Backoff Mode'
-                              : 'Baseline Mode',
-                        ),
-                      ),
-                    ],
-                  ),
+                  if (contactCount != null)
+                    StatusPill(
+                      label: contactCount == 1
+                          ? '1 person in your circle'
+                          : '$contactCount people in your circle',
+                      color: AuraColors.mint,
+                      icon: Icons.group_rounded,
+                    ),
+                  if (isListening && isDynamicBackoffActive)
+                    const StatusPill(
+                      label: 'Extra careful after a false alarm',
+                      color: AuraColors.amber,
+                      icon: Icons.tune_rounded,
+                    ),
                 ],
               ),
-            ),
-
-            const SizedBox(height: 20),
-
-            // Instant SOS Duress Panic Button
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: onInstantSos,
-                icon: const Icon(
-                  Icons.sos_rounded,
-                  color: Colors.white,
-                  size: 26,
-                ),
-                label: const Text(
-                  'INSTANT SOS DURESS',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 15,
-                    letterSpacing: 1.2,
-                  ),
-                ),
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size(double.infinity, 52),
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 14,
-                    horizontal: 16,
-                  ),
-                  backgroundColor: AuraColors.crimson,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  elevation: 8,
-                  shadowColor: AuraColors.crimson.withValues(alpha: 0.5),
-                ),
+              const SizedBox(height: 28),
+              _SosButton(onPressed: onInstantSos),
+              const SizedBox(height: 10),
+              Text(
+                accessibilityEnabled
+                    ? 'Tip: press Volume Up twice for SOS, even when locked.'
+                    : 'You get 20 seconds to cancel before anyone is texted.',
+                textAlign: TextAlign.center,
+                style: AuraText.label.copyWith(fontWeight: FontWeight.w500),
               ),
+              if (setupLeft > 0) ...[
+                const SizedBox(height: 24),
+                FadeSlideIn(
+                  delay: const Duration(milliseconds: 250),
+                  child: _SetupCard(
+                    left: setupLeft,
+                    accessibilityEnabled: accessibilityEnabled,
+                    batteryOptimizationIgnored: batteryOptimizationIgnored,
+                    onOpenAccessibilitySettings: onOpenAccessibilitySettings,
+                    onRequestIgnoreBattery: onRequestIgnoreBattery,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _SosButton extends StatelessWidget {
+  const _SosButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Pressable(
+      onTap: onPressed,
+      child: Container(
+        height: 58,
+        width: double.infinity,
+        decoration: BoxDecoration(
+          color: AuraColors.crimson,
+          borderRadius: BorderRadius.circular(AuraSpace.pill),
+          boxShadow: [
+            BoxShadow(
+              color: AuraColors.crimson.withValues(alpha: 0.35),
+              blurRadius: 24,
+              offset: const Offset(0, 8),
             ),
-            const SizedBox(height: 10),
-            const Text(
-              'Covert shortcut: Double-press Volume Up button anytime',
-              textAlign: TextAlign.center,
+          ],
+        ),
+        child: const Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.sos_rounded, color: Colors.white),
+            SizedBox(width: 10),
+            Text(
+              'I need help',
               style: TextStyle(
-                color: AuraColors.onSurfaceVariant,
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
+                color: Colors.white,
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
               ),
             ),
-            const SizedBox(height: 16),
           ],
         ),
       ),
@@ -284,45 +186,66 @@ class MonitorTab extends StatelessWidget {
   }
 }
 
-class _TelemetryMetric extends StatelessWidget {
-  const _TelemetryMetric({
-    required this.label,
-    required this.value,
-    required this.subtext,
+class _SetupCard extends StatelessWidget {
+  const _SetupCard({
+    required this.left,
+    required this.accessibilityEnabled,
+    required this.batteryOptimizationIgnored,
+    required this.onOpenAccessibilitySettings,
+    required this.onRequestIgnoreBattery,
   });
 
-  final String label;
-  final String value;
-  final String subtext;
+  final int left;
+  final bool accessibilityEnabled;
+  final bool batteryOptimizationIgnored;
+  final VoidCallback onOpenAccessibilitySettings;
+  final VoidCallback onRequestIgnoreBattery;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            color: AuraColors.onSurfaceVariant,
-            fontSize: 11,
+    return AuraCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text('Finish setting up', style: AuraText.heading),
+              ),
+              StatusPill(
+                label: '$left left',
+                color: AuraColors.amber,
+                icon: Icons.checklist_rounded,
+              ),
+            ],
           ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        Text(
-          subtext,
-          style: TextStyle(
-            color: AuraColors.cyan.withValues(alpha: 0.8),
-            fontSize: 10,
-          ),
-        ),
-      ],
+          const SizedBox(height: 4),
+          if (!batteryOptimizationIgnored)
+            AuraRow(
+              leading: const IconBubble(
+                icon: Icons.battery_charging_full_rounded,
+                color: AuraColors.amber,
+              ),
+              title: 'Keep AURA running',
+              subtitle: "So your phone doesn't pause it to save battery",
+              trailing: const Icon(Icons.chevron_right_rounded,
+                  color: AuraColors.onSurfaceVariant),
+              onTap: onRequestIgnoreBattery,
+            ),
+          if (!accessibilityEnabled)
+            AuraRow(
+              leading: const IconBubble(
+                icon: Icons.volume_up_rounded,
+                color: AuraColors.amber,
+              ),
+              title: 'Volume button SOS',
+              subtitle: 'Press Volume Up twice to call for help',
+              trailing: const Icon(Icons.chevron_right_rounded,
+                  color: AuraColors.onSurfaceVariant),
+              onTap: onOpenAccessibilitySettings,
+            ),
+        ],
+      ),
     );
   }
 }

@@ -64,11 +64,11 @@ void main() {
         ),
       );
 
-      expect(find.text('Zero-Cloud Privacy Promise'), findsOneWidget);
-      expect(find.text('Volatile RAM-Only Inference'), findsOneWidget);
-      expect(find.text('Zero Cloud Audio Uploads'), findsOneWidget);
+      expect(find.text('Your privacy comes first'), findsOneWidget);
+      expect(find.text('Nothing is recorded'), findsOneWidget);
+      expect(find.text('No audio is uploaded'), findsOneWidget);
 
-      final acceptBtn = find.text('I UNDERSTAND & ACCEPT');
+      final acceptBtn = find.text('Sounds good');
       expect(acceptBtn, findsOneWidget);
 
       await tester.tap(acceptBtn);
@@ -96,10 +96,10 @@ void main() {
       );
 
       // Verify requirement warning banner is shown
-      expect(find.text('Required: You must add at least 1 emergency contact to activate protection.'), findsOneWidget);
+      expect(find.text('Add at least one person to continue.'), findsOneWidget);
 
       // Verify Continue button is disabled
-      final continueBtn = tester.widget<ElevatedButton>(find.widgetWithText(ElevatedButton, 'CONTINUE'));
+      final continueBtn = tester.widget<ElevatedButton>(find.widgetWithText(ElevatedButton, 'Continue'));
       expect(continueBtn.onPressed, isNull);
 
       // Fill in user identity and contact info
@@ -112,21 +112,21 @@ void main() {
       await tester.pump();
 
       // Tap Add Contact
-      final addBtn = find.text('ADD TO EMERGENCY CIRCLE');
+      final addBtn = find.text('Add to my circle');
       await tester.ensureVisible(addBtn);
       await tester.tap(addBtn);
       await tester.pumpAndSettle();
 
       // Verify contact was added and banner shows active status
       expect(find.text('Dr. Danladi'), findsOneWidget);
-      expect(find.text('Circle active: 1 of 2 contacts configured (Free tier).'), findsOneWidget);
+      expect(find.text('1 of 2 people added'), findsOneWidget);
 
       // Verify Continue button is now enabled
-      final enabledBtn = tester.widget<ElevatedButton>(find.widgetWithText(ElevatedButton, 'CONTINUE'));
+      final enabledBtn = tester.widget<ElevatedButton>(find.widgetWithText(ElevatedButton, 'Continue'));
       expect(enabledBtn.onPressed, isNotNull);
 
       // Tap Continue
-      final continueButton = find.widgetWithText(ElevatedButton, 'CONTINUE');
+      final continueButton = find.widgetWithText(ElevatedButton, 'Continue');
       await tester.ensureVisible(continueButton);
       await tester.tap(continueButton);
       await tester.pumpAndSettle();
@@ -152,8 +152,8 @@ void main() {
       );
 
       // 2 contacts configured
-      expect(find.text('Circle active: 2 of 2 contacts configured (Free tier).'), findsOneWidget);
-      expect(find.text('AURA Pro Supports 5 Contacts'), findsOneWidget);
+      expect(find.text('2 of 2 people added'), findsOneWidget);
+      expect(find.text('Want to add more people?'), findsOneWidget);
     });
   });
 
@@ -174,12 +174,12 @@ void main() {
       );
 
       // Verify safety banner
-      expect(find.text('DRILL MODE — REAL SMS STRICTLY BYPASSED'), findsOneWidget);
-      expect(find.text('SIMULATED THREAT DRILL'), findsOneWidget);
-      expect(find.text('HOLD 2 SECONDS TO DISARM'), findsOneWidget);
+      expect(find.text('Practice only · no texts are sent'), findsOneWidget);
+      expect(find.text('Practice alert'), findsOneWidget);
+      expect(find.text('Hold to cancel'), findsOneWidget);
 
       // Perform long press / hold to disarm
-      final gesture = await tester.startGesture(tester.getCenter(find.text('HOLD 2 SECONDS TO DISARM')));
+      final gesture = await tester.startGesture(tester.getCenter(find.text('Hold to cancel')));
       await tester.pump();
       // Advance by 2.2 seconds to satisfy the 2-second hold
       await tester.pump(const Duration(milliseconds: 2200));
@@ -188,10 +188,10 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify disarm success view
-      expect(find.text('Drill Disarmed Successfully!'), findsOneWidget);
-      expect(find.text('PROCEED TO MEMBERSHIP PLANS'), findsOneWidget);
+      expect(find.text('Nicely done!'), findsOneWidget);
+      expect(find.text('Continue'), findsOneWidget);
 
-      await tester.tap(find.text('PROCEED TO MEMBERSHIP PLANS'));
+      await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
       expect(drillFinished, isTrue);
     });
@@ -213,13 +213,13 @@ void main() {
         ),
       );
 
-      expect(find.text('Choose Your Protection'), findsOneWidget);
-      expect(find.text('AURA Free'), findsOneWidget);
-      expect(find.text('AURA Pro'), findsOneWidget);
-      expect(find.text('AURA Family Circle'), findsOneWidget);
+      expect(find.text('Pick a plan'), findsOneWidget);
+      expect(find.text('Free'), findsOneWidget);
+      expect(find.text('Pro'), findsOneWidget);
+      expect(find.text('Family'), findsOneWidget);
 
       // Tap Skip for now
-      final skipBtn = find.text('Skip for now (Continue with Free Tier)');
+      final skipBtn = find.text('Skip for now');
       expect(skipBtn, findsOneWidget);
       await tester.tap(skipBtn);
       await tester.pumpAndSettle();

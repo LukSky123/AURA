@@ -39,7 +39,10 @@ class AudioDetectionService : Service() {
         } catch (e: Exception) {
             e.printStackTrace()
         }
-        return START_STICKY
+        // Listening runs in the app's Flutter engine. If Android kills the
+        // process, a sticky restart would bring back the "protected"
+        // notification with nothing listening, so don't restart on our own.
+        return START_NOT_STICKY
     }
 
     private fun acquireWakeLock() {
@@ -78,10 +81,10 @@ class AudioDetectionService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 channelId,
-                "AURA Safety Monitor",
+                "Protection status",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Ongoing acoustic danger detection service"
+                description = "Shows while AURA is listening for danger"
                 setShowBadge(false)
             }
             manager.createNotificationChannel(channel)
@@ -97,8 +100,8 @@ class AudioDetectionService : Service() {
 
         return NotificationCompat.Builder(this, channelId)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("AURA Protection Active")
-            .setContentText("Monitoring for gunshots, explosions & glass breaks")
+            .setContentTitle("You're protected")
+            .setContentText("AURA is listening for danger. Nothing is recorded.")
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
             .setContentIntent(pendingIntent)

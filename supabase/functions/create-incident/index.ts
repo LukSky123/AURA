@@ -123,24 +123,31 @@ Deno.serve(async (request) => {
     // 5. SMS Dispatch Guard: Cloud Termii vs Local-SIM Fallback
     if (entitlements.canSendCloudSms) {
       // Cloud SMS authorized (Pro, Family, or Free with remaining quota)
+      let cloudSent = 0;
       for (const item of contactLinks) {
         const message = `EMERGENCY ALERT from AURA: ${payload.kind.replace('_', ' ').toUpperCase()} detected! View live location & status: ${item.link}`;
-        await sendTermiiSms({
+        const result = await sendTermiiSms({
           to: item.phone,
           message,
         });
+        if (result.success) cloudSent += 1;
+        else console.error(`Termii send to contact failed: ${result.error}`);
       }
 
-      await recordSmsUsage(user.id, incident.id);
+      // Only consume free-tier credit when something was actually delivered.
+      if (cloudSent > 0) {
+        await recordSmsUsage(user.id, incident.id);
+      }
 
       return json({
         incident,
         sms_dispatch_mode: 'cloud_termii',
         tier: entitlements.tier,
         remaining_cloud_sms_credits: entitlements.tier === 'free'
-          ? Math.max(0, entitlements.remainingCloudSmsCredits - 1)
+          ? Math.max(0, entitlements.remainingCloudSmsCredits - (cloudSent > 0 ? 1 : 0))
           : 'unlimited',
-        notified_contacts_count: contactLinks.length,
+        notified_contacts_count: cloudSent,
+        cloud_sms_sent_count: cloudSent,
       });
     } else {
       // Free tier monthly quota exhausted: guard Termii balance by falling back to device local-SIM SMS

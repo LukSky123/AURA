@@ -52,7 +52,7 @@ class Screen1Privacy extends StatelessWidget {
 
                     // Header
                     const Text(
-                      'Zero-Cloud Privacy Promise',
+                      'Your privacy comes first',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: Colors.white,
@@ -63,7 +63,7 @@ class Screen1Privacy extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                     const Text(
-                      'AURA runs 100% on your device. Your private conversations never leave this phone.',
+                      'AURA listens for danger on your phone. Your conversations never leave it.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: AuraColors.onSurfaceVariant,
@@ -77,30 +77,30 @@ class Screen1Privacy extends StatelessWidget {
                     // Key Guarantees
                     _PrivacyBullet(
                       icon: Icons.memory_rounded,
-                      title: 'Volatile RAM-Only Inference',
+                      title: 'Nothing is recorded',
                       description:
-                          'Acoustics are scanned in rolling 0.975-second (15,600 sample) windows strictly inside temporary RAM buffers.',
+                          'AURA checks about one second of sound at a time, then forgets it.',
                     ),
                     const SizedBox(height: 14),
                     _PrivacyBullet(
                       icon: Icons.cloud_off_rounded,
-                      title: 'Zero Cloud Audio Uploads',
+                      title: 'No audio is uploaded',
                       description:
-                          'Audio is never recorded, never stored on disk, and never streamed to any remote server or third party.',
+                          'Sound never leaves your phone. Not to us, not to anyone.',
                     ),
                     const SizedBox(height: 14),
                     _PrivacyBullet(
                       icon: Icons.delete_sweep_rounded,
-                      title: 'Instant Ephemeral Purge',
+                      title: 'Only danger counts',
                       description:
-                          'Frames not matching danger signatures (gunshots, explosions, glass shatter) are instantly overwritten in memory.',
+                          'AURA only reacts to gunshots, breaking glass and explosions.',
                     ),
                     const SizedBox(height: 14),
                     _PrivacyBullet(
                       icon: Icons.crisis_alert_rounded,
-                      title: 'Threat-Only Emergency Dispatch',
+                      title: 'You stay in control',
                       description:
-                          'Only verified emergency threats initiate GPS and contact notifications via Termii or direct carrier SMS.',
+                          'You get 20 seconds to cancel before anyone is texted.',
                     ),
                     const SizedBox(height: 20),
                   ],
@@ -125,7 +125,7 @@ class Screen1Privacy extends StatelessWidget {
                   shadowColor: AuraColors.cyan.withValues(alpha: 0.4),
                 ),
                 child: const Text(
-                  'I UNDERSTAND & ACCEPT',
+                  'Sounds good',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontWeight: FontWeight.w800,

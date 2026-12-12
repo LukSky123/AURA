@@ -5,13 +5,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../config.dart';
 import '../domain.dart';
+import '../services/safe_haven_service.dart';
 import '../services/smart_routing_service.dart';
 import '../theme/aura_theme.dart';
+import '../widgets/aura_ui.dart';
 
 /// Returns true when the device can reach the map tile server.
 typedef ConnectivityCheck = Future<bool> Function();
+
+/// Loads real police stations / hospitals near a point.
+typedef HavenLoader = Future<({List<SafeHaven> havens, bool fromCache})>
+    Function(double lat, double lng);
+
+Future<({List<SafeHaven> havens, bool fromCache})> _defaultHavenLoader(
+        double lat, double lng) =>
+    SafeHavenService().nearby(lat: lat, lng: lng);
 
 Future<bool> _defaultConnectivityCheck() async {
   try {
@@ -37,6 +49,8 @@ class MapTab extends StatefulWidget {
     this.onTriggerSos,
     this.routingService = const SmartRoutingService(),
     this.connectivityCheck,
+    this.havenLoader,
+    this.mapTilerKey = AuraConfig.mapTilerKey,
   });
 
   final Position? currentPosition;
@@ -49,6 +63,12 @@ class MapTab extends StatefulWidget {
 
   /// Override for tests; defaults to a DNS lookup of the tile server.
   final ConnectivityCheck? connectivityCheck;
+
+  /// Override for tests; defaults to OpenStreetMap's Overpass API.
+  final HavenLoader? havenLoader;
+
+  /// MapTiler key; empty uses OpenStreetMap tiles.
+  final String mapTilerKey;
 
   @override
   State<MapTab> createState() => _MapTabState();
@@ -67,6 +87,11 @@ class _MapTabState extends State<MapTab> {
   bool _locationAttempted = false;
   bool? _isOnline;
   Timer? _connectivityTimer;
+
+  List<SafeHaven> _havens = const [];
+  bool _havensLoading = false;
+  bool _havensFromCache = false;
+  LatLng? _havensOrigin;
 
   // Dark tactical colour matrix applied to standard OSM tiles.
   static const List<double> _tacticalDarkMatrix = <double>[
@@ -93,6 +118,7 @@ class _MapTabState extends State<MapTab> {
       WidgetsBinding.instance.addPostFrameCallback((_) => _requestLocation());
     } else {
       _locationAttempted = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _loadHavens());
     }
   }
 
@@ -110,6 +136,7 @@ class _MapTabState extends State<MapTab> {
         _followUser) {
       _recenter();
     }
+    if (widget.currentPosition != null) _loadHavens();
   }
 
   @override
@@ -124,11 +151,74 @@ class _MapTabState extends State<MapTab> {
     );
   }
 
+  /// Refreshes nearby help when there's no result yet or the user moved >1 km.
+  Future<void> _loadHavens() async {
+    final here = _currentLatLng;
+    if (here == null || _havensLoading || !mounted) return;
+    final origin = _havensOrigin;
+    if (origin != null &&
+        widget.routingService.calculateDistanceKm(origin.latitude,
+                origin.longitude, here.latitude, here.longitude) <
+            1.0) {
+      return;
+    }
+    setState(() => _havensLoading = true);
+    try {
+      final loader = widget.havenLoader ?? _defaultHavenLoader;
+      final result = await loader(here.latitude, here.longitude);
+      if (!mounted) return;
+      setState(() {
+        _havens = result.havens;
+        _havensFromCache = result.fromCache;
+        _havensOrigin = here;
+      });
+    } catch (e) {
+      debugPrint('[MapTab] Nearby help lookup failed: $e');
+    } finally {
+      if (mounted) setState(() => _havensLoading = false);
+    }
+  }
+
+  Future<void> _openDirections(SafeHaven h) => launchUrl(
+        Uri.parse(
+          'https://www.google.com/maps/dir/?api=1&destination=${h.latitude},${h.longitude}',
+        ),
+        mode: LaunchMode.externalApplication,
+      );
+
+  Widget _tileLayer() {
+    final key = widget.mapTilerKey;
+    if (key.isNotEmpty) {
+      final style = _isDarkTacticalMap ? 'streets-v2-dark' : 'streets-v2';
+      return TileLayer(
+        urlTemplate:
+            'https://api.maptiler.com/maps/$style/256/{z}/{x}/{y}@2x.png?key=$key',
+        userAgentPackageName: 'com.aura.safety',
+        maxNativeZoom: 20,
+      );
+    }
+    final osm = TileLayer(
+      urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      userAgentPackageName: 'com.aura.safety',
+    );
+    return _isDarkTacticalMap
+        ? ColorFiltered(
+            colorFilter: const ColorFilter.matrix(_tacticalDarkMatrix),
+            child: osm,
+          )
+        : osm;
+  }
+
   Future<void> _checkConnectivity() async {
     final check = widget.connectivityCheck ?? _defaultConnectivityCheck;
     final online = await check();
     if (mounted && online != _isOnline) {
+      final cameOnline = online && _isOnline == false;
       setState(() => _isOnline = online);
+      if (cameOnline && _havensFromCache) {
+        _havensOrigin = null;
+        _loadHavens();
+      }
     }
   }
 
@@ -199,19 +289,7 @@ class _MapTabState extends State<MapTab> {
             },
           ),
           children: [
-            if (_isDarkTacticalMap)
-              ColorFiltered(
-                colorFilter: const ColorFilter.matrix(_tacticalDarkMatrix),
-                child: TileLayer(
-                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'com.aura.safety',
-                ),
-              )
-            else
-              TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'com.aura.safety',
-              ),
+            _tileLayer(),
 
             // Recorded acoustic incidents (30-day decay) + GPS accuracy halo
             CircleLayer(
@@ -262,6 +340,24 @@ class _MapTabState extends State<MapTab> {
                           color: Colors.white,
                           size: 16,
                         ),
+                      ),
+                    ),
+                  ),
+                for (final h in _havens)
+                  Marker(
+                    point: LatLng(h.latitude, h.longitude),
+                    width: 34,
+                    height: 34,
+                    child: GestureDetector(
+                      onTap: () => _showHaven(h),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: _havenColor(h.type),
+                          border: Border.all(color: Colors.white, width: 2),
+                        ),
+                        child: Icon(_havenIcon(h.type),
+                            color: AuraColors.background, size: 18),
                       ),
                     ),
                   ),
@@ -323,8 +419,10 @@ class _MapTabState extends State<MapTab> {
               Expanded(child: _buildStatusBadge()),
               const SizedBox(width: 8),
               _QuickFilterChip(
-                icon: Icons.dark_mode_rounded,
-                label: _isDarkTacticalMap ? 'Tactical' : 'Street',
+                icon: _isDarkTacticalMap
+                    ? Icons.dark_mode_rounded
+                    : Icons.light_mode_rounded,
+                label: _isDarkTacticalMap ? 'Dark' : 'Light',
                 onTap: () =>
                     setState(() => _isDarkTacticalMap = !_isDarkTacticalMap),
               ),
@@ -353,7 +451,7 @@ class _MapTabState extends State<MapTab> {
       color = Colors.amberAccent;
       icon = Icons.cloud_off_rounded;
     } else {
-      label = 'LIVE • GPS Lock Active';
+      label = 'Live • GPS on';
       color = Colors.greenAccent;
       icon = Icons.gps_fixed_rounded;
     }
@@ -390,23 +488,91 @@ class _MapTabState extends State<MapTab> {
     );
   }
 
+  static Color _havenColor(SafeHavenType t) => switch (t) {
+        SafeHavenType.police => const Color(0xFF7FB2FF),
+        SafeHavenType.hospital => AuraColors.mint,
+        SafeHavenType.shelter => AuraColors.amber,
+      };
+
+  static IconData _havenIcon(SafeHavenType t) => switch (t) {
+        SafeHavenType.police => Icons.local_police_rounded,
+        SafeHavenType.hospital => Icons.local_hospital_rounded,
+        SafeHavenType.shelter => Icons.night_shelter_rounded,
+      };
+
+  static String _distance(double? km) {
+    if (km == null) return '';
+    return km < 1 ? '${(km * 1000).round()} m away' : '${km.toStringAsFixed(1)} km away';
+  }
+
+  void _showHaven(SafeHaven h) {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  IconBubble(icon: _havenIcon(h.type), color: _havenColor(h.type)),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(h.name, style: AuraText.title),
+                        const SizedBox(height: 2),
+                        Text(
+                          [
+                            _distance(h.distanceKm),
+                            if (h.address.isNotEmpty) h.address,
+                          ].where((x) => x.isNotEmpty).join(' · '),
+                          style: AuraText.label,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                onPressed: () => _openDirections(h),
+                icon: const Icon(Icons.directions_rounded),
+                label: const Text('Directions'),
+                style: FilledButton.styleFrom(minimumSize: const Size(double.infinity, 54)),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: () => launchUrl(Uri.parse('tel:${h.phone}')),
+                icon: const Icon(Icons.call_rounded),
+                label: Text(h.phone == '112' ? 'Call 112 (emergency)' : 'Call ${h.phone}'),
+                style: OutlinedButton.styleFrom(minimumSize: const Size(double.infinity, 54)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildGpsCard(Position pos) {
     final nearby = _nearbyZoneCount;
     final ts = pos.timestamp.toLocal();
     final fixTime =
-        '${ts.hour.toString().padLeft(2, '0')}:${ts.minute.toString().padLeft(2, '0')}:${ts.second.toString().padLeft(2, '0')}';
+        '${ts.hour.toString().padLeft(2, '0')}:${ts.minute.toString().padLeft(2, '0')}';
+    final topHavens = _havens.take(2).toList();
 
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AuraColors.background.withValues(alpha: 0.92),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+        color: AuraColors.background.withValues(alpha: 0.95),
+        borderRadius: BorderRadius.circular(AuraSpace.radius),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
         boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.55),
-            blurRadius: 24,
-          ),
+          BoxShadow(color: Colors.black.withValues(alpha: 0.5), blurRadius: 24),
         ],
       ),
       child: Column(
@@ -415,38 +581,17 @@ class _MapTabState extends State<MapTab> {
         children: [
           Row(
             children: [
-              const Icon(Icons.my_location, color: AuraColors.cyan, size: 16),
-              const SizedBox(width: 6),
-              const Expanded(
-                child: Text(
-                  'Your Live Position',
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              Flexible(
-                child: Text(
-                  'Fix $fixTime',
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AuraColors.onSurfaceVariant,
-                    fontSize: 11,
-                  ),
-                ),
-              ),
+              const Expanded(child: Text('You are here', style: AuraText.heading)),
+              Text('Updated $fixTime', style: AuraText.label.copyWith(fontSize: 12)),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           SelectableText(
             '${pos.latitude.toStringAsFixed(6)}, ${pos.longitude.toStringAsFixed(6)}',
             style: const TextStyle(
               color: AuraColors.cyan,
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
               fontFeatures: [FontFeature.tabularFigures()],
             ),
           ),
@@ -458,20 +603,74 @@ class _MapTabState extends State<MapTab> {
               _InfoPill(
                 icon: Icons.gps_fixed_rounded,
                 label: 'Accuracy ±${pos.accuracy.toStringAsFixed(0)} m',
-                color: pos.accuracy <= 25
-                    ? Colors.greenAccent
-                    : Colors.amberAccent,
+                color: pos.accuracy <= 25 ? AuraColors.mint : AuraColors.amber,
               ),
               _InfoPill(
-                icon: Icons.warning_amber_rounded,
+                icon: nearby == 0 ? Icons.verified_user_rounded : Icons.warning_amber_rounded,
                 label: nearby == 0
-                    ? 'No recorded alerts within ${_nearbyRadiusKm.toStringAsFixed(0)} km'
-                    : '$nearby recorded alert${nearby == 1 ? '' : 's'} within ${_nearbyRadiusKm.toStringAsFixed(0)} km',
-                color: nearby == 0 ? AuraColors.cyan : AuraColors.crimson,
+                    ? 'No alerts within ${_nearbyRadiusKm.toStringAsFixed(0)} km'
+                    : '$nearby alert${nearby == 1 ? '' : 's'} within ${_nearbyRadiusKm.toStringAsFixed(0)} km',
+                color: nearby == 0 ? AuraColors.mint : AuraColors.crimson,
               ),
             ],
           ),
           const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _havensFromCache ? 'Nearest help (saved)' : 'Nearest help',
+                  style: AuraText.label.copyWith(color: AuraColors.onSurface),
+                ),
+              ),
+              if (_havensLoading)
+                const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          if (topHavens.isEmpty && !_havensLoading)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Text(
+                _isOnline == false
+                    ? 'Connect to the internet once to find police and hospitals near you.'
+                    : 'No police stations or hospitals found within 5 km.',
+                style: AuraText.label.copyWith(fontWeight: FontWeight.w400),
+              ),
+            ),
+          for (final h in topHavens)
+            InkWell(
+              onTap: () => _showHaven(h),
+              borderRadius: BorderRadius.circular(12),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    IconBubble(icon: _havenIcon(h.type), color: _havenColor(h.type), size: 34),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        h.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AuraColors.onSurface,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(_distance(h.distanceKm), style: AuraText.label.copyWith(fontSize: 12)),
+                  ],
+                ),
+              ),
+            ),
+          const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
@@ -483,43 +682,22 @@ class _MapTabState extends State<MapTab> {
                           height: 14,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.center_focus_strong_rounded, size: 16),
-                  label: const Text(
-                    'Recenter',
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 44),
-                    foregroundColor: AuraColors.cyan,
-                    side: BorderSide(
-                      color: AuraColors.cyan.withValues(alpha: 0.6),
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
+                      : const Icon(Icons.my_location_rounded, size: 18),
+                  label: const Text('Recenter', overflow: TextOverflow.ellipsis),
+                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
                 ),
               ),
               if (widget.onTriggerSos != null) ...[
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Expanded(
-                  child: ElevatedButton.icon(
+                  child: FilledButton.icon(
                     onPressed: widget.onTriggerSos,
-                    icon: const Icon(Icons.sos_rounded, size: 16),
-                    label: const Text(
-                      'SOS',
-                      overflow: TextOverflow.ellipsis,
-                      style:
-                          TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      minimumSize: const Size(0, 44),
+                    icon: const Icon(Icons.sos_rounded, size: 18),
+                    label: const Text('SOS', overflow: TextOverflow.ellipsis),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 48),
                       backgroundColor: AuraColors.crimson,
                       foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
                     ),
                   ),
                 ),
@@ -546,7 +724,7 @@ class _MapTabState extends State<MapTab> {
             ),
             const SizedBox(height: 16),
             Text(
-              failed ? 'GPS position unavailable' : 'Acquiring GPS lock…',
+              failed ? 'GPS position unavailable' : 'Finding you…',
               textAlign: TextAlign.center,
               style: const TextStyle(
                 color: Colors.white,
@@ -557,8 +735,8 @@ class _MapTabState extends State<MapTab> {
             const SizedBox(height: 8),
             Text(
               failed
-                  ? 'Enable location services and grant AURA location access, then retry.'
-                  : 'Waiting for a satellite fix from your device.',
+                  ? 'Turn on location and let AURA use it, then try again.'
+                  : 'Getting your location from GPS.',
               textAlign: TextAlign.center,
               style: const TextStyle(
                 color: AuraColors.onSurfaceVariant,

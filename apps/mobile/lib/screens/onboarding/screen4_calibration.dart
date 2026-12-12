@@ -100,7 +100,7 @@ class _Screen4CalibrationState extends State<Screen4Calibration>
           _micPermanentlyDenied = status.isPermanentlyDenied;
           _error = status.isPermanentlyDenied
               ? 'Microphone access is permanently denied. Enable it in system settings so AURA can listen for threats.'
-              : 'Microphone access was denied. AURA needs it to detect gunshots, glass breaks and explosions.';
+              : 'Microphone access was denied. AURA needs it to hear gunshots, breaking glass and explosions.';
           _running = false;
         });
         return;
@@ -135,26 +135,25 @@ class _Screen4CalibrationState extends State<Screen4Calibration>
       if (!mounted) return;
       setState(() {
         _modelStep = _StepState.failed;
-        _error = 'Acoustic model failed to load: $e';
+        _error = "AURA's listening model didn't load: $e";
         _running = false;
       });
     }
   }
 
   String get _title {
-    if (_isCalibrated) return 'Microphone Calibrated';
-    if (_hasFailed) return 'Calibration Failed';
-    return 'Acoustic Calibration';
+    if (_isCalibrated) return 'Microphone ready';
+    if (_hasFailed) return "Couldn't set up listening";
+    return 'Setting up listening';
   }
 
   String get _statusMessage {
     if (_isCalibrated) {
-      return 'Microphone access granted and on-device threat model loaded '
-          '(${ThreatDetectorService.inputSampleLength}-sample 16 kHz window).';
+      return 'AURA can hear danger now. Everything stays on your phone.';
     }
     if (_hasFailed) return _error ?? 'Calibration failed.';
-    if (_micStep == _StepState.running) return 'Checking microphone access…';
-    return 'Loading on-device acoustic threat model…';
+    if (_micStep == _StepState.running) return 'Checking the microphone…';
+    return 'Getting AURA ready to listen…';
   }
 
   @override
@@ -263,7 +262,7 @@ class _Screen4CalibrationState extends State<Screen4Calibration>
                       _StepRow(label: 'Microphone permission', state: _micStep),
                       const SizedBox(height: 8),
                       _StepRow(
-                        label: 'On-device threat model (TFLite)',
+                        label: 'Danger detection',
                         state: _modelStep,
                       ),
                     ],
@@ -289,7 +288,7 @@ class _Screen4CalibrationState extends State<Screen4Calibration>
                     size: 18,
                   ),
                   label: Text(
-                    _micPermanentlyDenied ? 'OPEN SETTINGS' : 'RETRY CALIBRATION',
+                    _micPermanentlyDenied ? 'Open settings' : 'Try again',
                     style: const TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 14,
@@ -334,7 +333,7 @@ class _Screen4CalibrationState extends State<Screen4Calibration>
                     ),
                   ),
                   child: const Text(
-                    'CONTINUE TO THREAT DRILL',
+                    'Try a practice alert',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontWeight: FontWeight.w800,

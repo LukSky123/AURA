@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AURA: your phone listens for danger, so help is never far</title>
+  <meta name="description" content="AURA is a personal safety app that recognises gunshots, breaking glass and explosions on your phone, and texts your trusted people your live location. No recordings. Works without mobile data.">
+  <meta name="theme-color" content="#0B1326">
+  <meta property="og:title" content="AURA: personal safety that listens for danger">
+  <meta property="og:description" content="Recognises gunshots, breaking glass and explosions on your phone and alerts your trusted people with your live location. Now in beta.">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0B1326;
+      --bg-deep: #060E20;
+      --surface: #131B2E;
+      --surface-2: #1A2338;
+      --line: rgba(218, 226, 252, 0.09);
+      --text: #DAE2FC;
+      --muted: #9AA3BC;
+      --cyan: #00E5FF;
+      --cyan-soft: rgba(0, 229, 255, 0.14);
+      --crimson: #FF2A4D;
+      --green: #3DDC97;
+      --radius: 22px;
+      --maxw: 1120px;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+    a { color: inherit; text-decoration: none; }
+    img, svg { display: block; }
+    .wrap { max-width: var(--maxw); margin: 0 auto; padding: 0 24px; }
+
+    /* Ambient background glow */
+    .glow {
+      position: fixed; inset: -20vh -20vw auto auto;
+      width: 70vw; height: 70vw; max-width: 900px; max-height: 900px;
+      background: radial-gradient(closest-side, rgba(0,229,255,0.10), transparent 70%);
+      pointer-events: none; z-index: 0;
+    }
+    main, header, footer { position: relative; z-index: 1; }
+
+    /* Nav */
+    header {
+      position: sticky; top: 0; z-index: 10;
+      backdrop-filter: saturate(140%) blur(14px);
+      -webkit-backdrop-filter: saturate(140%) blur(14px);
+      background: rgba(11, 19, 38, 0.72);
+      border-bottom: 1px solid var(--line);
+    }
+    .nav { display: flex; align-items: center; justify-content: space-between; height: 68px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: 0.06em; }
+    .brand svg { width: 30px; height: 30px; filter: drop-shadow(0 0 8px rgba(0,229,255,0.5)); }
+    .nav-links { display: flex; align-items: center; gap: 28px; font-size: 15px; color: var(--muted); }
+    .nav-links a:hover { color: var(--text); }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 13px 22px; border-radius: 999px; font-weight: 700; font-size: 15px;
+      border: 1px solid transparent; cursor: pointer;
+      transition: transform .2s ease, box-shadow .2s ease, background .2s ease;
+    }
+    .btn-primary { background: var(--cyan); color: #04222A; box-shadow: 0 8px 30px rgba(0,229,255,0.28); }
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 12px 38px rgba(0,229,255,0.38); }
+    .btn-ghost { border-color: var(--line); color: var(--text); background: rgba(255,255,255,0.02); }
+    .btn-ghost:hover { border-color: rgba(0,229,255,0.4); }
+    .btn-sm { padding: 9px 16px; font-size: 14px; }
+
+    /* Hero */
+    .hero { padding: 88px 0 72px; }
+    .hero-grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 56px; align-items: center; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 600;
+      color: var(--cyan); background: var(--cyan-soft); border: 1px solid rgba(0,229,255,0.25);
+    }
+    .pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); animation: blink 2s infinite; }
+    h1 {
+      font-size: clamp(38px, 5.4vw, 64px); line-height: 1.06; letter-spacing: -0.03em;
+      margin: 22px 0 18px; font-weight: 800;
+    }
+    h1 .accent { color: var(--cyan); }
+    .lead { font-size: clamp(17px, 1.6vw, 20px); color: var(--muted); max-width: 560px; margin: 0 0 32px; }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .fine { font-size: 13px; color: var(--muted); margin-top: 14px; }
+
+    /* Phone mockup */
+    .phone {
+      width: min(320px, 100%); aspect-ratio: 9 / 19; margin: 0 auto;
+      border-radius: 44px; padding: 12px;
+      background: linear-gradient(160deg, #1d2740, #0a1122);
+      border: 1px solid rgba(255,255,255,0.08);
+      box-shadow: 0 40px 100px rgba(0,0,0,0.55), 0 0 0 1px rgba(0,229,255,0.06), 0 0 80px rgba(0,229,255,0.10);
+      animation: float 6s ease-in-out infinite;
+    }
+    .screen {
+      height: 100%; border-radius: 34px; overflow: hidden; position: relative;
+      background: radial-gradient(120% 80% at 50% 35%, #10203a 0%, var(--bg-deep) 70%);
+      display: flex; flex-direction: column; align-items: center; padding: 26px 20px;
+    }
+    .screen-top { width: 100%; display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); }
+    .greeting { margin-top: 18px; text-align: center; }
+    .greeting b { display: block; font-size: 20px; color: var(--text); }
+    .greeting span { font-size: 13px; color: var(--muted); }
+    .orb-wrap { position: relative; width: 190px; height: 190px; margin: 26px 0 18px; display: grid; place-items: center; }
+    .ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(0,229,255,0.35); animation: ripple 3.2s ease-out infinite; }
+    .ring:nth-child(2) { animation-delay: 1.07s; }
+    .ring:nth-child(3) { animation-delay: 2.14s; }
+    .orb {
+      width: 128px; height: 128px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #6ff3ff, #00b8d4 45%, #035a6b 100%);
+      box-shadow: 0 0 60px rgba(0,229,255,0.55), inset 0 -12px 30px rgba(0,0,0,0.35);
+      animation: breathe 4s ease-in-out infinite;
+      display: grid; place-items: center;
+    }
+    .bars { display: flex; gap: 5px; align-items: center; height: 40px; }
+    .bars i { width: 5px; border-radius: 4px; background: rgba(4,34,42,0.85); animation: eq 1.2s ease-in-out infinite; }
+    .bars i:nth-child(1) { height: 14px; animation-delay: -.2s; }
+    .bars i:nth-child(2) { height: 30px; animation-delay: -.5s; }
+    .bars i:nth-child(3) { height: 40px; animation-delay: -.1s; }
+    .bars i:nth-child(4) { height: 26px; animation-delay: -.7s; }
+    .bars i:nth-child(5) { height: 12px; animation-delay: -.4s; }
+    .status { font-weight: 700; font-size: 16px; }
+    .status small { display: block; text-align: center; font-weight: 500; font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .mini-card {
+      margin-top: auto; width: 100%; border-radius: 18px; padding: 12px 14px;
+      background: rgba(19,27,46,0.85); border: 1px solid var(--line);
+      display: flex; align-items: center; gap: 10px; font-size: 13px;
+    }
+    .avatars { display: flex; }
+    .avatars span {
+      width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+      font-size: 11px; font-weight: 700; color: #04222A; border: 2px solid var(--surface);
+      margin-left: -6px;
+    }
+    .avatars span:first-child { margin-left: 0; }
+    .sos-mini {
+      margin-top: 10px; width: 100%; border-radius: 16px; padding: 12px;
+      text-align: center; font-weight: 800; font-size: 14px; letter-spacing: 0.06em;
+      background: var(--crimson); color: white; box-shadow: 0 8px 24px rgba(255,42,77,0.35);
+    }
+
+    /* Sections */
+    section { padding: 88px 0; }
+    .eyebrow { color: var(--cyan); font-weight: 700; font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; }
+    h2 { font-size: clamp(30px, 3.6vw, 44px); line-height: 1.12; letter-spacing: -0.02em; margin: 12px 0 14px; }
+    .section-lead { color: var(--muted); font-size: 18px; max-width: 640px; margin: 0; }
+    .center { text-align: center; }
+    .center .section-lead { margin: 0 auto; }
+
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 48px; }
+    .card {
+      background: linear-gradient(180deg, var(--surface), rgba(19,27,46,0.6));
+      border: 1px solid var(--line); border-radius: var(--radius); padding: 28px;
+      transition: transform .25s ease, border-color .25s ease;
+    }
+    .card:hover { transform: translateY(-4px); border-color: rgba(0,229,255,0.28); }
+    .icon {
+      width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center;
+      background: var(--cyan-soft); color: var(--cyan); margin-bottom: 18px;
+    }
+    .icon.red { background: rgba(255,42,77,0.14); color: var(--crimson); }
+    .icon.green { background: rgba(61,220,151,0.14); color: var(--green); }
+    .icon svg { width: 24px; height: 24px; }
+    .step-num { font-size: 13px; color: var(--muted); font-weight: 600; }
+    .card h3 { margin: 6px 0 8px; font-size: 20px; letter-spacing: -0.01em; }
+    .card p { margin: 0; color: var(--muted); font-size: 15.5px; }
+
+    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: center; }
+    .checklist { list-style: none; padding: 0; margin: 28px 0 0; display: grid; gap: 16px; }
+    .checklist li { display: flex; gap: 14px; align-items: flex-start; }
+    .checklist .tick {
+      flex: none; width: 26px; height: 26px; border-radius: 50%;
+      display: grid; place-items: center; background: rgba(61,220,151,0.14); color: var(--green);
+    }
+    .checklist b { display: block; }
+    .checklist span { color: var(--muted); font-size: 15px; }
+
+    .privacy-visual {
+      border-radius: 28px; padding: 36px; border: 1px solid var(--line);
+      background: radial-gradient(100% 100% at 50% 0%, rgba(0,229,255,0.08), transparent 60%), var(--surface);
+      display: grid; gap: 14px;
+    }
+    .flow-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 16px 18px; border-radius: 16px; background: rgba(6,14,32,0.6); border: 1px solid var(--line);
+      font-size: 15px;
+    }
+    .flow-row .tag { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+    .tag.stays { color: var(--green); background: rgba(61,220,151,0.12); }
+    .tag.never { color: var(--crimson); background: rgba(255,42,77,0.12); }
+    .tag.alert { color: var(--cyan); background: var(--cyan-soft); }
+
+    .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 48px; }
+
+    .plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin-top: 48px; align-items: start; }
+    .plan { position: relative; }
+    .plan.featured { border-color: rgba(0,229,255,0.45); box-shadow: 0 0 60px rgba(0,229,255,0.10); }
+    .plan .badge {
+      position: absolute; top: 20px; right: 20px; font-size: 12px; font-weight: 700;
+      color: #04222A; background: var(--cyan); padding: 4px 10px; border-radius: 999px;
+    }
+    .plan .price { font-size: 34px; font-weight: 800; margin: 6px 0 2px; letter-spacing: -0.02em; }
+    .plan .price small { font-size: 15px; color: var(--muted); font-weight: 500; }
+    .plan ul { list-style: none; padding: 0; margin: 20px 0 0; display: grid; gap: 10px; color: var(--muted); font-size: 15px; }
+    .plan li::before { content: "✓"; color: var(--cyan); font-weight: 800; margin-right: 10px; }
+
+    .faq { max-width: 760px; margin: 40px auto 0; display: grid; gap: 12px; }
+    details {
+      background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 4px 22px;
+      transition: border-color .2s ease;
+    }
+    details[open] { border-color: rgba(0,229,255,0.3); }
+    summary {
+      cursor: pointer; list-style: none; padding: 18px 0; font-weight: 600; font-size: 17px;
+      display: flex; justify-content: space-between; align-items: center; gap: 16px;
+    }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: "+"; color: var(--cyan); font-size: 24px; font-weight: 400; transition: transform .2s ease; }
+    details[open] summary::after { transform: rotate(45deg); }
+    details p { margin: 0 0 18px; color: var(--muted); }
+
+    .beta {
+      border-radius: 32px; padding: 64px 32px; text-align: center; border: 1px solid rgba(0,229,255,0.25);
+      background:
+        radial-gradient(60% 120% at 50% 0%, rgba(0,229,255,0.16), transparent 70%),
+        linear-gradient(180deg, var(--surface), var(--bg-deep));
+    }
+    .beta .cta-row { justify-content: center; margin-top: 28px; }
+
+    .disclaimer {
+      max-width: 760px; margin: 32px auto 0; font-size: 13px; color: var(--muted); text-align: center;
+    }
+
+    footer { border-top: 1px solid var(--line); padding: 36px 0 48px; color: var(--muted); font-size: 14px; }
+    .foot { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; align-items: center; }
+
+    /* Reveal on scroll */
+    .reveal { opacity: 0; transform: translateY(18px); transition: opacity .7s ease, transform .7s ease; }
+    .reveal.in { opacity: 1; transform: none; }
+
+    @keyframes ripple { 0% { transform: scale(0.68); opacity: 0.9; } 100% { transform: scale(1.12); opacity: 0; } }
+    @keyframes breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+    @keyframes float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+    @keyframes eq { 0%,100% { transform: scaleY(0.45); } 50% { transform: scaleY(1); } }
+    @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+      .reveal { opacity: 1; transform: none; }
+      html { scroll-behavior: auto; }
+    }
+
+    @media (max-width: 900px) {
+      .hero { padding: 56px 0 40px; }
+      .hero-grid, .split { grid-template-columns: 1fr; gap: 48px; }
+      .hero-copy { text-align: center; }
+      .hero-copy .lead { margin-left: auto; margin-right: auto; }
+      .hero-copy .cta-row { justify-content: center; }
+      .steps, .features { grid-template-columns: 1fr; }
+      .plans { grid-template-columns: 1fr; }
+      .nav-links a:not(.btn) { display: none; }
+      section { padding: 64px 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="glow" aria-hidden="true"></div>
+
+  <header>
+    <div class="wrap nav">
+      <a href="#top" class="brand" aria-label="AURA home">
+        <svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
+          <path d="M24 4 41 10v13c0 10.5-7.2 18.6-17 21-9.8-2.4-17-10.5-17-21V10L24 4Z" stroke="#00E5FF" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M24 12 34 15.6v7.6c0 6.2-4.2 11-10 12.6-5.8-1.6-10-6.4-10-12.6v-7.6L24 12Z" stroke="#00E5FF" stroke-width="3" stroke-linejoin="round" opacity=".8"/>
+          <path d="M24 19.5 28 21v3c0 2.6-1.7 4.6-4 5.3-2.3-.7-4-2.7-4-5.3v-3l4-1.5Z" stroke="#00E5FF" stroke-width="3" stroke-linejoin="round" opacity=".6"/>
+        </svg>
+        AURA
+      </a>
+      <nav class="nav-links" aria-label="Main">
+        <a href="#how">How it works</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#plans">Plans</a>
+        <a href="#faq">FAQ</a>
+        <a href="#beta" class="btn btn-primary btn-sm">Join the beta</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <span class="pill"><span class="dot"></span> Now in beta on Android</span>
+          <h1>Your phone listens for danger, <span class="accent">so help is never far.</span></h1>
+          <p class="lead">AURA recognises gunshots, breaking glass and explosions right on your phone, then texts the people you trust with your live location. No recordings. Works even without mobile data.</p>
+          <div class="cta-row">
+            <a href="#beta" class="btn btn-primary">Join the beta</a>
+            <a href="#how" class="btn btn-ghost">See how it works</a>
+          </div>
+          <p class="fine">Free during beta · Android 8+ · iPhone support is on the roadmap</p>
+        </div>
+
+        <div class="reveal" aria-hidden="true">
+          <div class="phone">
+            <div class="screen">
+              <div class="screen-top"><span>9:41</span><span>AURA</span></div>
+              <div class="greeting"><b>Hi Angela</b><span>Everything looks calm around you</span></div>
+              <div class="orb-wrap">
+                <div class="ring"></div><div class="ring"></div><div class="ring"></div>
+                <div class="orb"><div class="bars"><i></i><i></i><i></i><i></i><i></i></div></div>
+              </div>
+              <div class="status">You're protected<small>Listening for danger</small></div>
+              <div class="mini-card">
+                <div class="avatars">
+                  <span style="background:#00E5FF">M</span>
+                  <span style="background:#3DDC97">H</span>
+                </div>
+                <div>2 people will be alerted</div>
+              </div>
+              <div class="sos-mini">HOLD FOR SOS</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- How it works -->
+    <section id="how">
+      <div class="wrap">
+        <div class="center reveal">
+          <div class="eyebrow">How it works</div>
+          <h2>Three quiet steps between danger and help</h2>
+          <p class="section-lead">AURA stays in the background. You only hear from it when something sounds wrong.</p>
+        </div>
+        <div class="steps">
+          <article class="card reveal">
+            <div class="icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v18M8 7v10M4 10v4M16 7v10M20 10v4"/></svg>
+            </div>
+            <div class="step-num">Step 1</div>
+            <h3>It listens on your phone</h3>
+            <p>AURA's built-in AI checks short snippets of sound for gunshots, breaking glass and explosions. Everything happens on your device, and nothing is saved.</p>
+          </article>
+          <article class="card reveal">
+            <div class="icon red">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg>
+            </div>
+            <div class="step-num">Step 2</div>
+            <h3>You get 20 seconds to cancel</h3>
+            <p>If it hears danger, your phone vibrates and counts down. False alarm? One tap and nothing is sent. Need help now? Send it straight away.</p>
+          </article>
+          <article class="card reveal">
+            <div class="icon green">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 11.5a8.4 8.4 0 0 1-12.2 7.5L3 21l2-5.8A8.4 8.4 0 1 1 21 11.5Z"/><path d="m9 11.5 2 2 4-4"/></svg>
+            </div>
+            <div class="step-num">Step 3</div>
+            <h3>Your people are alerted</h3>
+            <p>Your trusted contacts get a text with your live location, sent from your own SIM, so it works even when you have no data.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Privacy -->
+    <section id="privacy">
+      <div class="wrap split">
+        <div class="reveal">
+          <div class="eyebrow">Privacy first</div>
+          <h2>It listens for danger, not to you</h2>
+          <p class="section-lead">AURA was built so that your conversations stay yours. Here is exactly what happens to sound on your phone.</p>
+          <ul class="checklist">
+            <li><span class="tick">✓</span><div><b>No recordings</b><span>Sound is checked in short, temporary moments and immediately discarded.</span></div></li>
+            <li><span class="tick">✓</span><div><b>No audio uploads</b><span>Detection runs entirely on your phone. Your audio never goes to a server.</span></div></li>
+            <li><span class="tick">✓</span><div><b>Location only in an emergency</b><span>Your location is shared only when an alert is actually sent.</span></div></li>
+          </ul>
+        </div>
+        <div class="privacy-visual reveal" aria-label="What happens to sound">
+          <div class="flow-row"><span>Everyday sound and conversation</span><span class="tag stays">Stays on phone</span></div>
+          <div class="flow-row"><span>Audio recordings</span><span class="tag never">Never made</span></div>
+          <div class="flow-row"><span>Audio sent to the cloud</span><span class="tag never">Never</span></div>
+          <div class="flow-row"><span>Danger detected and not cancelled</span><span class="tag alert">Text + location</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section>
+      <div class="wrap">
+        <div class="center reveal">
+          <div class="eyebrow">Built for real life</div>
+          <h2>Designed for where you actually are</h2>
+        </div>
+        <div class="features">
+          <article class="card reveal">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></div>
+            <h3>Works without data</h3>
+            <p>Alerts go out as normal SMS from your SIM. No internet connection needed.</p>
+          </article>
+          <article class="card reveal">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M12 18h.01"/></svg></div>
+            <h3>Panic button anytime</h3>
+            <p>Tap SOS in the app whenever you feel unsafe, no detection needed.</p>
+          </article>
+          <article class="card reveal">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 22s-8-4.5-8-11.8A8 8 0 0 1 12 2a8 8 0 0 1 8 8.2C20 17.5 12 22 12 22Z"/><circle cx="12" cy="10" r="3"/></svg></div>
+            <h3>Live location link</h3>
+            <p>Contacts can open your location in Maps with one tap.</p>
+          </article>
+          <article class="card reveal">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg></div>
+            <h3>Fewer false alarms</h3>
+            <p>Tell AURA when it got it wrong and it becomes more careful for a while.</p>
+          </article>
+          <article class="card reveal">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg></div>
+            <h3>Your trusted circle</h3>
+            <p>Pick the family and friends who should hear from you first.</p>
+          </article>
+          <article class="card reveal">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 11v2M6 11v2"/></svg></div>
+            <h3>Easy on battery</h3>
+            <p>A small, efficient model designed to run all day in the background.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Plans -->
+    <section id="plans">
+      <div class="wrap">
+        <div class="center reveal">
+          <div class="eyebrow">Plans</div>
+          <h2>Free while we're in beta</h2>
+          <p class="section-lead">Everything is free during the beta. Paid plans start after launch, and the Free plan stays free.</p>
+        </div>
+        <div class="plans">
+          <article class="card plan reveal">
+            <h3>Free</h3>
+            <div class="price">₦0 <small>forever</small></div>
+            <ul>
+              <li>Danger detection on your phone</li>
+              <li>Up to 2 trusted contacts</li>
+              <li>SMS alerts from your SIM</li>
+              <li>SOS button and live location link</li>
+            </ul>
+          </article>
+          <article class="card plan featured reveal">
+            <span class="badge">After beta</span>
+            <h3>Pro</h3>
+            <div class="price">₦4,000 <small>/ month</small></div>
+            <ul>
+              <li>Everything in Free</li>
+              <li>Up to 5 trusted contacts</li>
+              <li>Cloud SMS backup, sent even if your phone can't</li>
+              <li>Live tracking for your contacts</li>
+            </ul>
+          </article>
+          <article class="card plan reveal">
+            <span class="badge">After beta</span>
+            <h3>Family</h3>
+            <div class="price">₦13,500 <small>/ month</small></div>
+            <ul>
+              <li>Everything in Pro</li>
+              <li>Covers up to 5 family members</li>
+              <li>Shared alerts across the family</li>
+              <li>One place to see everyone is safe</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section id="faq">
+      <div class="wrap">
+        <div class="center reveal">
+          <div class="eyebrow">Questions</div>
+          <h2>Good questions, honest answers</h2>
+        </div>
+        <div class="faq">
+          <details class="reveal">
+            <summary>Is AURA recording my conversations?</summary>
+            <p>No. AURA checks tiny slices of sound for specific danger patterns and throws them away immediately. Nothing is saved or uploaded, and it is not trying to understand speech.</p>
+          </details>
+          <details class="reveal">
+            <summary>What sounds can it recognise?</summary>
+            <p>Right now: gunshots, breaking glass and explosions. We focus on a small set of clear danger sounds so that normal life, like talking, music or traffic, doesn't set it off.</p>
+          </details>
+          <details class="reveal">
+            <summary>What if it raises a false alarm?</summary>
+            <p>You always get a 20-second countdown before anything is sent. Tap "I'm safe" and nothing goes out. AURA then becomes more cautious for a while.</p>
+          </details>
+          <details class="reveal">
+            <summary>Does it work without internet?</summary>
+            <p>Yes. Detection runs on your phone, and alerts are sent as regular SMS from your SIM card. Normal SMS rates from your network may apply.</p>
+          </details>
+          <details class="reveal">
+            <summary>Is there an iPhone version?</summary>
+            <p>Not yet. The beta is Android only, because iPhones limit how apps can listen in the background and send texts automatically. iPhone support is on our roadmap.</p>
+          </details>
+          <details class="reveal">
+            <summary>Does AURA call the police?</summary>
+            <p>No. AURA is not an emergency service. It alerts the people you choose. In an emergency, always contact local emergency services too.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- Beta CTA -->
+    <section id="beta">
+      <div class="wrap">
+        <div class="beta reveal">
+          <div class="eyebrow">Early access</div>
+          <h2>Help us make AURA better</h2>
+          <p class="section-lead" style="margin:0 auto">We're inviting a small group of Android users to try AURA and tell us what works and what doesn't.</p>
+          <div class="cta-row">
+            <a id="beta-link" class="btn btn-primary" href="#beta" target="_blank" rel="noopener">Request beta access</a>
+          </div>
+          <p class="fine">Takes a minute. We'll send you the download link.</p>
+        </div>
+        <p class="disclaimer">AURA is a personal safety tool, not an emergency service, and cannot guarantee that every danger will be detected. Always contact local emergency services when you are in danger.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot">
+      <div class="brand" style="font-size:15px">AURA</div>
+      <div>© <span id="year"></span> AURA · Personal safety, made in Nigeria</div>
+    </div>
+  </footer>
+
+  <script>
+    // Paste your free sign-up form link (Tally, Google Forms, etc.) here.
+    const BETA_FORM_URL = "https://forms.gle/AhnF3ovpRyLmeZQQ8";
+
+    const betaLink = document.getElementById("beta-link");
+    if (BETA_FORM_URL) {
+      betaLink.href = BETA_FORM_URL;
+    } else {
+      betaLink.removeAttribute("target");
+    }
+
+    document.getElementById("year").textContent = new Date().getFullYear();
+
+    // Reveal sections as they scroll into view.
+    const items = document.querySelectorAll(".reveal");
+    if ("IntersectionObserver" in window) {
+      const io = new IntersectionObserver((entries) => {
+        entries.forEach((e) => {
+          if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
+        });
+      }, { threshold: 0.12 });
+      items.forEach((el) => io.observe(el));
+    } else {
+      items.forEach((el) => el.classList.add("in"));
+    }
+  </script>
+</body>
+</html>

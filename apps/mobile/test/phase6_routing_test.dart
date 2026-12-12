@@ -172,6 +172,7 @@ void main() {
               currentPosition: null,
               incidents: const [],
               connectivityCheck: () async => true,
+              havenLoader: _noHavens,
               onRequestLocation: () async => requests++,
             ),
           ),
@@ -197,6 +198,7 @@ void main() {
               currentPosition: fix(),
               incidents: const [],
               connectivityCheck: () async => false,
+              havenLoader: _noHavens,
               onRequestLocation: () async {},
             ),
           ),
@@ -221,3 +223,7 @@ void main() {
     });
   });
 }
+
+Future<({List<SafeHaven> havens, bool fromCache})> _noHavens(
+        double lat, double lng) async =>
+    (havens: const <SafeHaven>[], fromCache: false);
