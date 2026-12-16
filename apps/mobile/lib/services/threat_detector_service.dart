@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:tflite_flutter/tflite_flutter.dart';
 import 'package:flutter/services.dart';
@@ -45,12 +47,32 @@ class ThreatDetectorService {
   ];
 
   static const double baselineThreshold = 0.80; // 80%
+
+  /// Stricter bar per class. Glass is the class most confused with
+  /// everyday clatter (pans, keys, cutlery), so it needs more certainty.
+  static const Map<String, double> classThresholds = {'glass_break': 0.92};
+
+  /// Real gunshots, breaking glass and explosions are loud: the window's
+  /// peak must reach about -18 dBFS.
+  static const double minPeak = 0.125;
+
+  /// ...and stand out from the room: at least this many times louder (RMS)
+  /// than the recent background level.
+  static const double minLoudnessOverBackground = 3.0;
+
+  /// A detection only counts when the next overlapping window agrees
+  /// (same class, at least threshold minus this) within [confirmWithin].
+  static const double confirmMargin = 0.15;
+  static const Duration confirmWithin = Duration(milliseconds: 1600);
   static const double backoffThreshold = 0.95; // 95%
   static const Duration backoffDuration = Duration(minutes: 15);
 
   Interpreter? _interpreter;
   DateTime? _backoffUntil;
   bool _isInitialized = false;
+
+  double? _backgroundRms;
+  ({String cls, DateTime at})? _pending;
 
   bool get isInitialized => _isInitialized;
 
@@ -270,13 +292,22 @@ class ThreatDetectorService {
     // Run inference through YAMNet + Custom Head
     interpreter.run(audioBuffer, output);
 
-    final rawProbabilities = output[0];
+    return evaluate(output[0], audioBuffer);
+  }
+
+  /// Decides whether one window's model output is a real threat. Separate
+  /// from [predict] so the false-alarm gates can be unit tested.
+  ThreatPrediction? evaluate(
+    List<double> rawProbabilities,
+    Float32List window, {
+    DateTime? now,
+  }) {
+    final at = now ?? DateTime.now();
     final probMap = <String, double>{};
     for (int i = 0; i < classes.length; i++) {
       probMap[classes[i]] = rawProbabilities[i];
     }
 
-    // Find top class
     int bestIdx = 0;
     double maxProb = rawProbabilities[0];
     for (int i = 1; i < rawProbabilities.length; i++) {
@@ -285,30 +316,64 @@ class ThreatDetectorService {
         bestIdx = i;
       }
     }
-
     final topClass = classes[bestIdx];
-    final activeThreshold = currentThreshold;
 
-    // 1. Suppress neutral_ambient
-    if (topClass == 'neutral_ambient') {
+    // Loudness of this window.
+    double peak = 0, sumSq = 0;
+    for (final v in window) {
+      final a = v.abs();
+      if (a > peak) peak = a;
+      sumSq += v * v;
+    }
+    final rms = window.isEmpty ? 0.0 : math.sqrt(sumSq / window.length);
+    final background = _backgroundRms ?? rms;
+    final standsOut = rms >= background * minLoudnessOverBackground;
+    final loudEnough = peak >= minPeak;
+
+    final threshold = isBackoffActive
+        ? backoffThreshold
+        : (classThresholds[topClass] ?? baselineThreshold);
+
+    final candidate = topClass != 'neutral_ambient' &&
+        loudEnough &&
+        (standsOut || _pending != null);
+
+    if (!candidate) {
+      // Learn the room's normal level from ordinary windows only.
+      _backgroundRms = _backgroundRms == null
+          ? rms
+          : _backgroundRms! * 0.9 + rms * 0.1;
+      if (_pending != null && at.difference(_pending!.at) > confirmWithin) {
+        _pending = null;
+      }
       return null;
     }
 
-    // 2. Check active threat threshold (80% baseline or 95% during backoff)
-    if (maxProb >= activeThreshold) {
+    final pending = _pending;
+    final confirming = pending != null &&
+        pending.cls == topClass &&
+        at.difference(pending.at) <= confirmWithin;
+
+    if (confirming && maxProb >= threshold - confirmMargin) {
+      _pending = null;
       final kind = _mapToIncidentKind(topClass);
-      if (kind != null) {
-        return ThreatPrediction(
-          kind: kind,
-          className: topClass,
-          confidence: maxProb,
-          probabilities: probMap,
-          thresholdUsed: activeThreshold,
-          timestamp: DateTime.now(),
-        );
-      }
+      if (kind == null) return null;
+      return ThreatPrediction(
+        kind: kind,
+        className: topClass,
+        confidence: maxProb,
+        probabilities: probMap,
+        thresholdUsed: threshold,
+        timestamp: at,
+      );
     }
 
+    if (maxProb >= threshold) {
+      // First sighting: wait for the next overlapping window to agree.
+      _pending = (cls: topClass, at: at);
+    } else if (pending != null && at.difference(pending.at) > confirmWithin) {
+      _pending = null;
+    }
     return null;
   }
 

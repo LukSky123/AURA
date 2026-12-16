@@ -634,12 +634,26 @@ class _MapTabState extends State<MapTab> {
           const SizedBox(height: 4),
           if (topHavens.isEmpty && !_havensLoading)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Text(
-                _isOnline == false
-                    ? 'Connect to the internet once to find police and hospitals near you.'
-                    : 'No police stations or hospitals found within 5 km.',
-                style: AuraText.label.copyWith(fontWeight: FontWeight.w400),
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _havensFromCache
+                          ? "Couldn't reach the map service just now."
+                          : 'No police stations or hospitals found within 5 km.',
+                      style: AuraText.label.copyWith(fontWeight: FontWeight.w400),
+                    ),
+                  ),
+                  if (_havensFromCache)
+                    TextButton(
+                      onPressed: () {
+                        _havensOrigin = null;
+                        _loadHavens();
+                      },
+                      child: const Text('Try again'),
+                    ),
+                ],
               ),
             ),
           for (final h in topHavens)
