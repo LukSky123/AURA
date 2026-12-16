@@ -31,6 +31,46 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
     super.initState();
     _contacts = List.from(widget.initialContacts);
     _loadUserName();
+    _userNameController.addListener(() {
+      final n = _userNameController.text.trim();
+      if (n.isNotEmpty) OnboardingStorage.saveUserName(n);
+    });
+    _recoverPickedContact();
+  }
+
+  /// If Android restarted AURA while the contact picker was open, the
+  /// chosen contact is waiting natively: add it now.
+  Future<void> _recoverPickedContact() async {
+    final hw = HardwareButtonService();
+    final picked = await hw.takePendingContact();
+    hw.dispose();
+    if (picked != null && mounted) _addPicked(picked);
+  }
+
+  void _persist() => OnboardingStorage.saveContacts(_contacts);
+
+  void _addPicked(Map<String, String> picked) {
+    final name = picked['name']?.trim() ?? '';
+    final phone = picked['phone']?.trim() ?? '';
+    if (name.isNotEmpty && phone.isNotEmpty) {
+      if (_contacts.length >= 2) {
+        setState(() => _showProUpsell = true);
+        return;
+      }
+      if (_contacts.any((c) => c.phone.replaceAll(' ', '') == phone.replaceAll(' ', ''))) {
+        return;
+      }
+      setState(() {
+        _contacts.add(TrustedContact(id: const Uuid().v4(), name: name, phone: phone));
+        _showProUpsell = false;
+      });
+      _persist();
+    } else if (name.isNotEmpty || phone.isNotEmpty) {
+      setState(() {
+        if (name.isNotEmpty) _nameController.text = name;
+        if (phone.isNotEmpty) _phoneController.text = phone;
+      });
+    }
   }
 
   Future<void> _loadUserName() async {
@@ -53,27 +93,7 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
     final picked = await hardwareService.pickNativeContact();
     hardwareService.dispose();
 
-    if (picked != null && mounted) {
-      final name = picked['name']?.trim() ?? '';
-      final phone = picked['phone']?.trim() ?? '';
-      if (name.isNotEmpty && phone.isNotEmpty) {
-        if (_contacts.length >= 2) {
-          setState(() => _showProUpsell = true);
-          return;
-        }
-        setState(() {
-          _contacts.add(
-            TrustedContact(id: const Uuid().v4(), name: name, phone: phone),
-          );
-          _showProUpsell = false;
-        });
-      } else if (name.isNotEmpty || phone.isNotEmpty) {
-        setState(() {
-          if (name.isNotEmpty) _nameController.text = name;
-          if (phone.isNotEmpty) _phoneController.text = phone;
-        });
-      }
-    }
+    if (picked != null && mounted) _addPicked(picked);
   }
 
   void _addContact() {
@@ -94,6 +114,7 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
       _nameController.clear();
       _phoneController.clear();
     });
+    _persist();
   }
 
   void _removeContact(int index) {
@@ -101,6 +122,7 @@ class _Screen3ContactsState extends State<Screen3Contacts> {
       _contacts.removeAt(index);
       _showProUpsell = false;
     });
+    _persist();
   }
 
   void _handleContinue() {

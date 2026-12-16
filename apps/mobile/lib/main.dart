@@ -60,6 +60,7 @@ class AuraApp extends StatefulWidget {
 class _AuraAppState extends State<AuraApp> {
   bool _isLoading = true;
   bool _hasCompletedOnboarding = false;
+  int _onboardingPage = 0;
   List<TrustedContact> _contacts = [];
   SubscriptionTier _tier = SubscriptionTier.free;
 
@@ -80,10 +81,12 @@ class _AuraAppState extends State<AuraApp> {
 
     final completed = await OnboardingStorage.hasCompletedOnboarding();
     final contacts = await OnboardingStorage.loadContacts();
+    final page = completed ? 0 : await OnboardingStorage.getOnboardingPage();
     if (mounted) {
       setState(() {
         _hasCompletedOnboarding = completed;
         _contacts = contacts;
+        _onboardingPage = page;
         _isLoading = false;
       });
     }
@@ -100,6 +103,7 @@ class _AuraAppState extends State<AuraApp> {
   void _onReplayOnboarding() {
     setState(() {
       _hasCompletedOnboarding = false;
+      _onboardingPage = 0;
     });
   }
 
@@ -135,6 +139,7 @@ class _AuraAppState extends State<AuraApp> {
                   )
                 : OnboardingFlow(
                     initialContacts: _contacts,
+                    initialPage: _onboardingPage,
                     onCompleted: _onOnboardingCompleted,
                   )),
       );
@@ -183,6 +188,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   bool _optInAudioDonation = true;
   bool _accessibilityEnabled = false;
   bool _batteryOptimizationIgnored = false;
+  bool _startingCountdown = false;
+  DateTime? _lastCancelAt;
   String _userName = '';
 
   @override
@@ -190,10 +197,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     super.initState();
     _contacts = widget.initialContacts != null && widget.initialContacts!.isNotEmpty
         ? List.from(widget.initialContacts!)
-        : [
-            const TrustedContact(id: 'c1', name: 'Mum', phone: '+2348011112222'),
-            const TrustedContact(id: 'c2', name: 'Brother', phone: '+2348033334444'),
-          ];
+        : <TrustedContact>[];
 
     if (widget.initialTier != null && widget.initialTier != SubscriptionTier.free) {
       _entitlementService.purchaseSubscription(widget.initialTier!);
@@ -274,8 +278,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Future<void> _beginCountdown(IncidentKind kind,
       {double? confidence, bool immediate = false}) async {
-    if (_active != null && !immediate) return;
+    if ((_active != null || _startingCountdown) && !immediate) return;
+    _startingCountdown = true;
+    try {
+      await _startCountdown(kind, confidence: confidence, immediate: immediate);
+    } finally {
+      _startingCountdown = false;
+    }
+  }
 
+  Future<void> _startCountdown(IncidentKind kind,
+      {double? confidence, bool immediate = false}) async {
     final initialPos = await _locationService.getCurrentPosition();
     if (mounted && initialPos != null) {
       setState(() => _currentPosition = initialPos);
@@ -322,6 +335,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (immediate) {
       await _dispatch(incident);
       return;
+    }
+
+    // Close any open sheet or dialog so the countdown is never hidden.
+    if (mounted) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      Navigator.of(context).popUntil((route) => route.isFirst);
     }
 
     setState(() {
@@ -473,6 +492,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _locationSubscription?.cancel();
     await _repository.cancel(active.id, reason: 'false_alarm');
     _detectionService.recordFalseAlarm();
+    _lastCancelAt = DateTime.now();
     setState(() {
       _history.insert(0, active.copyWith(status: IncidentStatus.cancelled));
       _active = null;
@@ -492,6 +512,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   void _onModelPrediction(IncidentKind kind, double probability) {
+    // Give the room a moment after "I'm safe" before listening for alarms again.
+    final last = _lastCancelAt;
+    if (last != null &&
+        DateTime.now().difference(last) < const Duration(seconds: 30)) {
+      return;
+    }
     if (probability >= _dispatchThreshold) {
       _beginCountdown(kind, confidence: probability);
     }

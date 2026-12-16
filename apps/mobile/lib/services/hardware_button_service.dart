@@ -140,6 +140,17 @@ class HardwareButtonService {
   }
 
   /// Opens native SMS messaging app with pre-filled recipient and distress message draft.
+  /// A contact picked just before Android restarted AURA, if any.
+  Future<Map<String, String>?> takePendingContact() async {
+    try {
+      final res = await _nativeMethods.invokeMapMethod<String, dynamic>('takePendingContact');
+      if (res == null) return null;
+      return res.map((k, v) => MapEntry(k, v?.toString() ?? ''));
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Urgent full-screen "danger heard" alert for when AURA is not on screen.
   Future<void> showThreatAlert({required String title, required String body}) async {
     try {

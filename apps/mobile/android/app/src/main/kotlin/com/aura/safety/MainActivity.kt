@@ -63,7 +63,6 @@ class MainActivity : FlutterActivity() {
 
     private var detectionEventSink: EventChannel.EventSink? = null
     private var hardwareEventSink: EventChannel.EventSink? = null
-    private var pendingContactResult: MethodChannel.Result? = null
     private val REQUEST_CODE_PICK_CONTACT = 1001
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -73,6 +72,10 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.aura.safety/native_controls")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "takePendingContact" -> {
+                        result.success(latePickedContact)
+                        latePickedContact = null
+                    }
                     "pickContact" -> {
                         if (pendingContactResult != null) {
                             result.error("ALREADY_PICKING", "Contact picker is already active", null)
@@ -316,36 +319,51 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val SMS_CONFIRM_TIMEOUT_MS = 30_000L
         private const val ENGINE_ID = "aura_main_engine"
+        private var latePickedContact: Map<String, String>? = null
+        // Static so a picker result still reaches Dart if Android recreates
+        // this Activity (same process) while the picker is open.
+        private var pendingContactResult: MethodChannel.Result? = null
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQUEST_CODE_PICK_CONTACT) {
-            val result = pendingContactResult ?: return
-            pendingContactResult = null
-            if (resultCode == Activity.RESULT_OK && data?.data != null) {
-                val contactUri: Uri = data.data!!
-                val projection = arrayOf(
-                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-                    ContactsContract.CommonDataKinds.Phone.NUMBER
-                )
-                try {
-                    contentResolver.query(contactUri, projection, null, null, null)?.use { cursor ->
-                        if (cursor.moveToFirst()) {
-                            val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
-                            val numberIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-                            val name = if (nameIndex >= 0) cursor.getString(nameIndex) ?: "" else ""
-                            val number = if (numberIndex >= 0) cursor.getString(numberIndex) ?: "" else ""
-                            result.success(mapOf("name" to name, "phone" to number))
-                            return
-                        }
+        if (requestCode != REQUEST_CODE_PICK_CONTACT) return
+        val result = pendingContactResult
+        pendingContactResult = null
+
+        var picked: Map<String, String>? = null
+        var error: String? = null
+        if (resultCode == Activity.RESULT_OK && data?.data != null) {
+            val projection = arrayOf(
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                ContactsContract.CommonDataKinds.Phone.NUMBER
+            )
+            try {
+                contentResolver.query(data.data!!, projection, null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                        val numberIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                        picked = mapOf(
+                            "name" to (if (nameIndex >= 0) cursor.getString(nameIndex) ?: "" else ""),
+                            "phone" to (if (numberIndex >= 0) cursor.getString(numberIndex) ?: "" else ""),
+                        )
                     }
-                } catch (e: Exception) {
-                    result.error("QUERY_FAILED", e.message, null)
-                    return
                 }
+            } catch (e: Exception) {
+                error = e.message
             }
-            result.success(null)
+        }
+
+        if (result != null) {
+            when {
+                picked != null -> result.success(picked)
+                error != null -> result.error("QUERY_FAILED", error, null)
+                else -> result.success(null)
+            }
+        } else if (picked != null) {
+            // Android restarted AURA while the picker was open: keep the
+            // contact until the setup screen asks for it.
+            latePickedContact = picked
         }
     }
 }

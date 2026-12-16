@@ -14,24 +14,30 @@ class OnboardingFlow extends StatefulWidget {
     super.key,
     required this.onCompleted,
     this.initialContacts = const [],
+    this.initialPage = 0,
   });
 
   final void Function(List<TrustedContact> contacts, SubscriptionTier tier) onCompleted;
   final List<TrustedContact> initialContacts;
+
+  /// Step to resume at (Android may restart AURA mid-setup).
+  final int initialPage;
 
   @override
   State<OnboardingFlow> createState() => _OnboardingFlowState();
 }
 
 class _OnboardingFlowState extends State<OnboardingFlow> {
-  final PageController _pageController = PageController();
-  int _currentPage = 0;
+  late final PageController _pageController;
+  late int _currentPage;
   List<TrustedContact> _contacts = [];
 
   @override
   void initState() {
     super.initState();
     _contacts = List.from(widget.initialContacts);
+    _currentPage = widget.initialPage.clamp(0, 5);
+    _pageController = PageController(initialPage: _currentPage);
   }
 
   @override
@@ -65,6 +71,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   Future<void> _handleComplete(SubscriptionTier tier) async {
     await OnboardingStorage.saveContacts(_contacts);
     await OnboardingStorage.setCompletedOnboarding(true);
+    await OnboardingStorage.saveOnboardingPage(0);
     widget.onCompleted(_contacts, tier);
   }
 
@@ -114,7 +121,10 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       body: PageView(
         controller: _pageController,
         physics: const NeverScrollableScrollPhysics(),
-        onPageChanged: (page) => setState(() => _currentPage = page),
+        onPageChanged: (page) {
+          setState(() => _currentPage = page);
+          OnboardingStorage.saveOnboardingPage(page);
+        },
         children: [
           Screen1Privacy(onNext: _nextPage),
           Screen2Permissions(onNext: _nextPage),

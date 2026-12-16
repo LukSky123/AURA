@@ -19,7 +19,12 @@ class SafeHavenService {
     this.routing = const SmartRoutingService(),
   }) : _client = client ?? http.Client();
 
-  static const _endpoint = 'https://overpass-api.de/api/interpreter';
+  /// Public Overpass servers, tried in order (the main one is often busy).
+  static const _endpoints = [
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.kumi.systems/api/interpreter',
+    'https://overpass.private.coffee/api/interpreter',
+  ];
   static const _cacheKey = 'safe_havens_cache_v1';
 
   final http.Client _client;
@@ -49,19 +54,24 @@ class SafeHavenService {
     final query = '[out:json][timeout:20];('
         'nwr["amenity"="police"](around:$radiusMeters,$lat,$lng);'
         'nwr["amenity"="hospital"](around:$radiusMeters,$lat,$lng);'
-        'nwr["amenity"="clinic"](around:$radiusMeters,$lat,$lng);'
-        ');out center 60;';
-    final response = await _client
-        .post(
-          Uri.parse(_endpoint),
-          headers: {'User-Agent': 'AURA-Safety-App/1.0'},
-          body: {'data': query},
-        )
-        .timeout(const Duration(seconds: 25));
-    if (response.statusCode != 200) {
-      throw StateError('Overpass HTTP ${response.statusCode}');
+        ');out center 40;';
+    Object? lastError;
+    for (final endpoint in _endpoints) {
+      try {
+        final response = await _client
+            .post(
+              Uri.parse(endpoint),
+              headers: {'User-Agent': 'AURA-Safety-App/1.0'},
+              body: {'data': query},
+            )
+            .timeout(const Duration(seconds: 20));
+        if (response.statusCode == 200) return parseOverpass(response.body);
+        lastError = StateError('Overpass HTTP ${response.statusCode}');
+      } catch (e) {
+        lastError = e;
+      }
     }
-    return parseOverpass(response.body);
+    throw lastError ?? StateError('No Overpass server reachable');
   }
 
   /// Parses an Overpass JSON response into havens. Public for tests.

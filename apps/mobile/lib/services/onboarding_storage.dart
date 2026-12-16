@@ -52,10 +52,7 @@ class OnboardingStorage {
     final prefs = await SharedPreferences.getInstance();
     final str = prefs.getString(keyContacts);
     if (str == null || str.isEmpty) {
-      return const [
-        TrustedContact(id: 'c1', name: 'Mum', phone: '+2348011112222'),
-        TrustedContact(id: 'c2', name: 'Brother', phone: '+2348033334444'),
-      ];
+      return const [];
     }
     try {
       final decoded = jsonDecode(str) as List;
@@ -70,6 +67,19 @@ class OnboardingStorage {
     } catch (_) {
       return const [];
     }
+  }
+
+  static const keyOnboardingPage = 'aura_onboarding_page';
+
+  /// Setup step to resume at if Android restarts AURA mid-setup.
+  static Future<int> getOnboardingPage() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(keyOnboardingPage) ?? 0;
+  }
+
+  static Future<void> saveOnboardingPage(int page) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(keyOnboardingPage, page);
   }
 
   static Future<void> resetOnboarding() async {
